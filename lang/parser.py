@@ -223,7 +223,7 @@ class Parser:
                     dims.append(DimExpr("...", dtok.span, is_ellipsis=True))
                 elif self.cur.kind == "INT":
                     dtok = self.advance()
-                    dims.append(DimExpr(int(dtok.value), dtok.span))
+                    dims.append(DimExpr(int(dtok.value, 0), dtok.span))
                 elif self.cur.kind == "IDENT":
                     dtok = self.advance()
                     dims.append(DimExpr(dtok.value, dtok.span))
@@ -297,7 +297,7 @@ class Parser:
                 return self.parse_barrier_stmt()
             if self.cur.kind == "FOR":
                 return self.parse_for_stmt()
-            if self.cur.kind == "IDENT" and self.cur.value in ("tile_load", "tile_store") and self.peek().kind == "LPAREN":
+            if self.cur.kind == "IDENT" and self.cur.value in ("tile_load", "tile_store", "tile_dequant_q4") and self.peek().kind == "LPAREN":
                 return self.parse_tile_op_stmt()
             if (
                 self.cur.kind == "IDENT"
@@ -495,7 +495,7 @@ class Parser:
         )
 
     def parse_tile_op_stmt(self) -> TileOpStmt:
-        op_tok = self.expect("IDENT", "'tile_load' or 'tile_store'")
+        op_tok = self.expect("IDENT", "'tile_load', 'tile_store', or 'tile_dequant_q4'")
         self.expect("LPAREN", "'(' starting tile op arguments")
         args: list[Expr] = []
         while self.cur.kind not in ("RPAREN", "EOF"):
@@ -533,8 +533,40 @@ class Parser:
             self._leave_depth()
 
     def _parse_cmp(self) -> Expr:
-        left = self._parse_add()
+        left = self._parse_bitor()
         while self.cur.kind in ("EQEQ", "NEQ", "LT", "LTE", "GT", "GTE"):
+            op_tok = self.advance()
+            right = self._parse_bitor()
+            left = BinaryExpr(op_tok.value, left, right, left.span.merge(right.span))
+        return left
+
+    def _parse_bitor(self) -> Expr:
+        left = self._parse_bitxor()
+        while self.cur.kind == "PIPE":
+            op_tok = self.advance()
+            right = self._parse_bitxor()
+            left = BinaryExpr(op_tok.value, left, right, left.span.merge(right.span))
+        return left
+
+    def _parse_bitxor(self) -> Expr:
+        left = self._parse_bitand()
+        while self.cur.kind == "CARET":
+            op_tok = self.advance()
+            right = self._parse_bitand()
+            left = BinaryExpr(op_tok.value, left, right, left.span.merge(right.span))
+        return left
+
+    def _parse_bitand(self) -> Expr:
+        left = self._parse_shift()
+        while self.cur.kind == "AMP":
+            op_tok = self.advance()
+            right = self._parse_shift()
+            left = BinaryExpr(op_tok.value, left, right, left.span.merge(right.span))
+        return left
+
+    def _parse_shift(self) -> Expr:
+        left = self._parse_add()
+        while self.cur.kind in ("SHL", "SHR"):
             op_tok = self.advance()
             right = self._parse_add()
             left = BinaryExpr(op_tok.value, left, right, left.span.merge(right.span))
@@ -557,7 +589,7 @@ class Parser:
         return left
 
     def _parse_unary(self) -> Expr:
-        if self.cur.kind in ("MINUS", "BANG"):
+        if self.cur.kind in ("MINUS", "BANG", "TILDE"):
             op_tok = self.advance()
             operand = self._parse_unary()
             return UnaryExpr(op_tok.value, operand, op_tok.span.merge(operand.span))
@@ -581,7 +613,7 @@ class Parser:
 
         if tok.kind == "INT":
             self.advance()
-            return NumberLit(int(tok.value), False, tok.value, tok.span)
+            return NumberLit(int(tok.value, 0), False, tok.value, tok.span)
 
         if tok.kind == "FLOAT":
             self.advance()

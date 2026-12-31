@@ -50,12 +50,18 @@ from lang.ir_m4 import (
     check_tile_op_2d,
     check_tile_zeros_expr,
 )
+from lang.ir_m5 import (
+    check_m5_builtin,
+    check_tile_dequant_q4,
+)
 
 CONTRACT_PATH = Path(__file__).resolve().parent / "contract" / "v0.2.json"
 
-PRIMITIVE_TYPES = frozenset({"f32", "f16", "bf16", "i32", "u32", "u8", "i8", "bool"})
+PRIMITIVE_TYPES = frozenset({"f32", "f16", "bf16", "i32", "u32", "u16", "u8", "i8", "bool"})
 FLOAT_TYPES = frozenset({"f32", "f16", "bf16"})
-INT_TYPES = frozenset({"i32", "u32", "u8", "i8"})
+INT_TYPES = frozenset({"i32", "u32", "u16", "u8", "i8"})
+UNSIGNED_INT_TYPES = frozenset({"u32", "u16", "u8"})
+SIGNED_INT_TYPES = frozenset({"i32", "i8"})
 LOW_PREC_FLOAT_TYPES = frozenset({"f16", "bf16"})
 
 # Builtin elementwise functions mapped to Contract v0.2 IR op names + arity
@@ -79,6 +85,11 @@ _BINARY_OP_TO_IR: dict[str, str] = {
     "*": "mul",
     "/": "div",
     "%": "int_rem",
+    "&": "bit_and",
+    "|": "bit_or",
+    "^": "bit_xor",
+    "<<": "shl",
+    ">>": "shr_u",
     "==": "cmp_eq",
     "!=": "cmp_ne",
     "<": "cmp_lt",
@@ -86,6 +97,7 @@ _BINARY_OP_TO_IR: dict[str, str] = {
     ">": "cmp_gt",
     ">=": "cmp_ge",
 }
+_BITWISE_BINARY_OPS = frozenset({"&", "|", "^", "<<", ">>"})
 
 
 @dataclass
@@ -99,13 +111,14 @@ class KernelIR:
     grid: dict[str, Any]
     threadgroup: dict[str, Any]
     body: list[dict[str, Any]]
-    kind: str  # "elementwise" | "reduction" | "gemm" | "simdgroup"
+    kind: str  # "elementwise" | "reduction" | "gemm" | "simdgroup" | "qmm"
     type_params: dict[str, str]  # e.g. {"T": "float"}
     dim_bindings: dict[str, tuple[str, int]]  # dim_name -> (buffer_name, axis; negative => from end)
     ast: KernelDecl = field(repr=False)
     queried_numels: tuple[str, ...] = ()
     queried_batches: tuple[str, ...] = ()
     gemm_meta: dict[str, Any] | None = None
+    qmm_meta: dict[str, Any] | None = None
 
     def to_contract_dict(self) -> dict[str, Any]:
         """Serialize strictly to lang/contract/v0.2.json#/ir_schema/kernel_schema."""
@@ -165,9 +178,11 @@ class _IRLowerer:
         self.has_reduction = False
         self.has_tiled_2d = False
         self.has_gemm = False
+        self.has_qmm = False
         self.has_simdgroup_mma = False
         self.gemm_tile_dims: tuple[int, int, int] | None = None
         self.gemm_double_buffered = False
+        self.qmm_meta: dict[str, Any] | None = None
         self.ssa_counter = 0
         self.body_ops: list[dict[str, Any]] = []
 
@@ -204,7 +219,7 @@ class _IRLowerer:
                         "KLE0102",
                         f"Type parameter '{type_name}: int' cannot be specialized to {resolved!r}.",
                         span,
-                        [FixHint(summary="Use an integer dtype: i32, u32, i8, or u8.")],
+                        [FixHint(summary="Use an integer dtype: i32, u32, u16, i8, or u8.")],
                     )
                     return None
                 return resolved
@@ -421,7 +436,20 @@ class _IRLowerer:
         gemm_meta: dict[str, Any] | None = None
         grid_dims: list[int | str]
         tg_dims: list[int | str]
-        if self.has_gemm:
+        if self.has_gemm and self.has_qmm:
+            kind = "qmm"
+            bm, bn, bk = self.gemm_tile_dims or (64, 64, 32)
+            m_lbl = str(self._range_end_label(p_stmt.ranges[0].end)) if len(p_stmt.ranges) >= 1 else "M"
+            n_lbl = str(self._range_end_label(p_stmt.ranges[1].end)) if len(p_stmt.ranges) >= 2 else "N"
+            grid_dims = [f"ceil({n_lbl} / {bn}) * 128", f"ceil({m_lbl} / {bm})", 1]
+            tg_dims = [128, 1, 1]
+            gemm_meta = {
+                "bm": bm,
+                "bn": bn,
+                "bk": bk,
+                "double_buffered": self.gemm_double_buffered,
+            }
+        elif self.has_gemm:
             kind = "gemm"
             bm, bn, bk = self.gemm_tile_dims or (64, 64, 32)
             m_lbl = str(self._range_end_label(p_stmt.ranges[0].end)) if len(p_stmt.ranges) >= 1 else "M"
@@ -480,6 +508,7 @@ class _IRLowerer:
             queried_numels=tuple(self.queried_numels),
             queried_batches=tuple(self.queried_batches),
             gemm_meta=gemm_meta,
+            qmm_meta=self.qmm_meta,
         )
         validate_kernel_ir(ir.to_contract_dict())
         return ir
@@ -601,6 +630,8 @@ class _IRLowerer:
             return
 
         if isinstance(stmt, TileOpStmt):
+            if check_tile_dequant_q4(self, stmt, env, in_parallel=in_parallel):
+                return
             if not in_parallel:
                 check_tile_op_stmt(self, stmt, env, in_parallel=in_parallel)
                 return
@@ -870,7 +901,15 @@ class _IRLowerer:
                     [FixHint(summary="Apply '!' only to boolean comparison expressions.")],
                 )
                 return None, None
-            if expr.op == "-" and sub_dt in ("u32", "u8", "bool"):
+            if expr.op == "~" and sub_dt not in INT_TYPES:
+                self.diags.error(
+                    "KLE0106",
+                    f"Bitwise NOT '~' requires an integer type, got '{sub_dt}'.",
+                    expr.span,
+                    [FixHint(summary="Apply '~' only to integer operands (u32, u16, u8, i32, i8).")],
+                )
+                return None, None
+            if expr.op == "-" and sub_dt in ("u32", "u16", "u8", "bool"):
                 self.diags.error(
                     "KLE0106",
                     f"Unary '-' is invalid for unsigned/bool type '{sub_dt}'.",
@@ -879,7 +918,7 @@ class _IRLowerer:
                 )
                 return None, None
             dst = self._fresh_ssa()
-            ir_op = "neg" if expr.op == "-" else "not"
+            ir_op = "neg" if expr.op == "-" else ("bit_not" if expr.op == "~" else "not")
             self.body_ops.append(
                 {"dst": dst, "op": ir_op, "args": [sub_ssa], "attrs": {}, "dtype": sub_dt}
             )
@@ -887,9 +926,44 @@ class _IRLowerer:
 
         if isinstance(expr, BinaryExpr):
             l_ssa, l_dt = self._check_expr(expr.left, env, expected=expected)
-            r_ssa, r_dt = self._check_expr(expr.right, env, expected=l_dt or expected)
+            r_exp = "u32" if expr.op in ("<<", ">>") else (l_dt or expected)
+            r_ssa, r_dt = self._check_expr(expr.right, env, expected=r_exp)
             if l_dt is None or r_dt is None:
                 return None, None
+            if expr.op in _BITWISE_BINARY_OPS:
+                if l_dt not in INT_TYPES:
+                    self.diags.error(
+                        "KLE0106",
+                        f"Bitwise operator '{expr.op}' requires integer operands, got '{l_dt}'.",
+                        expr.left.span,
+                        [FixHint(summary=f"Cast operands to an integer type (e.g. `u32`) before '{expr.op}'.")],
+                    )
+                    return None, None
+                if expr.op in ("<<", ">>"):
+                    if r_dt not in INT_TYPES:
+                        self.diags.error(
+                            "KLE0106",
+                            f"Shift amount for '{expr.op}' must be an integer type, got '{r_dt}'.",
+                            expr.right.span,
+                            [FixHint(summary="Use an integer shift count (e.g. `u32` or integer literal).")],
+                        )
+                        return None, None
+                elif l_dt != r_dt:
+                    self.diags.error(
+                        "KLE0106",
+                        f"Type mismatch in bitwise '{expr.op}': left is '{l_dt}', right is '{r_dt}'.",
+                        expr.span,
+                        [FixHint(summary=f"Insert an explicit `cast<{l_dt}>(...)` so both operands share one integer type.")],
+                    )
+                    return None, None
+                ir_op = _BINARY_OP_TO_IR[expr.op]
+                if expr.op == ">>":
+                    ir_op = "shr_u" if l_dt in UNSIGNED_INT_TYPES else "shr_s"
+                dst = self._fresh_ssa()
+                self.body_ops.append(
+                    {"dst": dst, "op": ir_op, "args": [l_ssa, r_ssa], "attrs": {}, "dtype": l_dt}
+                )
+                return dst, l_dt
             if l_dt != r_dt:
                 self.diags.error(
                     "KLE0106",
@@ -898,20 +972,21 @@ class _IRLowerer:
                     [FixHint(summary=f"Insert an explicit `cast<{l_dt}>(...)` so both operands share one type.")],
                 )
                 return None, None
-            if expr.op == "%" and l_dt not in ("i32", "u32"):
+            if expr.op == "%" and l_dt not in INT_TYPES:
                 self.diags.error(
                     "KLE0106",
-                    f"Remainder '%' is only valid for i32/u32, got '{l_dt}'.",
+                    f"Remainder '%' is only valid for integer types, got '{l_dt}'.",
                     expr.span,
                     [FixHint(summary="Cast operands to `i32` or `u32` before `%`.")],
                 )
                 return None, None
             out_dt = "bool" if expr.op in ("==", "!=", "<", "<=", ">", ">=") else l_dt
+            ir_op = "int_div" if (expr.op == "/" and l_dt in INT_TYPES) else _BINARY_OP_TO_IR[expr.op]
             dst = self._fresh_ssa()
             self.body_ops.append(
                 {
                     "dst": dst,
-                    "op": _BINARY_OP_TO_IR[expr.op],
+                    "op": ir_op,
                     "args": [l_ssa, r_ssa],
                     "attrs": {},
                     "dtype": out_dt,
@@ -997,13 +1072,18 @@ class _IRLowerer:
                     )
                 return dst, "u32"
 
+            m5_res = check_m5_builtin(self, expr, env, expected=expected)
+            if m5_res is not None:
+                return m5_res
+
             spec = BUILTIN_OPS.get(expr.callee)
             if spec is None:
-                suggestion = _closest_match(expr.callee, set(BUILTIN_OPS.keys()) | {"numel", "batch"})
+                known = set(BUILTIN_OPS.keys()) | {"numel", "batch", "unpack_u4", "unpack_bits", "dequant_affine", "popcount"}
+                suggestion = _closest_match(expr.callee, known)
                 hints = (
                     [FixHint(summary=f"Did you mean builtin '{suggestion}'?", replacement=suggestion, span=expr.span)]
                     if suggestion
-                    else [FixHint(summary=f"Supported builtins: {', '.join(sorted(set(BUILTIN_OPS) | {'numel', 'batch'}))}.")]
+                    else [FixHint(summary=f"Supported builtins: {', '.join(sorted(known))}.")]
                 )
                 self.diags.error("KLE0107", f"Unknown builtin function '{expr.callee}'.", expr.span, hints)
                 return None, None

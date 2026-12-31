@@ -32,6 +32,8 @@ _TWO_CHAR_TOKENS: dict[str, str] = {
     "!=": "NEQ",
     "<=": "LTE",
     ">=": "GTE",
+    "<<": "SHL",
+    ">>": "SHR",
 }
 
 _ONE_CHAR_TOKENS: dict[str, str] = {
@@ -53,6 +55,10 @@ _ONE_CHAR_TOKENS: dict[str, str] = {
     "/": "SLASH",
     "%": "PERCENT",
     "!": "BANG",
+    "&": "AMP",
+    "|": "PIPE",
+    "^": "CARET",
+    "~": "TILDE",
 }
 
 
@@ -132,8 +138,26 @@ def tokenize(source: str, filename: str, diags: DiagnosticBag) -> list[Token]:
             tokens.append(Token(kind, text, Span(filename, start_line, start_col, line, end_col)))
             continue
 
-        # Numbers (int or float, supporting scientific notation)
+        # Numbers (hex int, decimal int, or float supporting scientific notation)
         if ch.isdigit():
+            if ch == "0" and pos + 1 < n and source[pos + 1] in "xX":
+                buf = [advance(), advance()]
+                hex_digits = 0
+                while pos < n and source[pos] in "0123456789abcdefABCDEF":
+                    buf.append(advance())
+                    hex_digits += 1
+                text = "".join(buf)
+                end_col = max(start_col, col - 1)
+                if hex_digits == 0:
+                    diags.error(
+                        "KLE0002",
+                        f"Malformed hexadecimal literal '{text}'.",
+                        Span(filename, start_line, start_col, line, end_col),
+                        [FixHint(summary="Provide hexadecimal digits after '0x', e.g. 0xF or 0xFF.")],
+                    )
+                else:
+                    tokens.append(Token("INT", text, Span(filename, start_line, start_col, line, end_col)))
+                continue
             buf = []
             is_float = False
             while pos < n and source[pos].isdigit():

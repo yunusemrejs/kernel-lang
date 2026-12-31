@@ -15,6 +15,7 @@ DTYPE_BYTES: dict[str, int] = {
     "bf16": 2,
     "i32": 4,
     "u32": 4,
+    "u16": 2,
     "u8": 1,
     "i8": 1,
     "bool": 1,

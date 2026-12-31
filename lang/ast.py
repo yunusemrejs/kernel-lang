@@ -90,14 +90,14 @@ class IndexExpr:
 
 @dataclass(frozen=True)
 class UnaryExpr:
-    op: str  # "-", "!"
+    op: str  # "-", "!", "~"
     operand: Expr
     span: Span
 
 
 @dataclass(frozen=True)
 class BinaryExpr:
-    op: str  # "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">="
+    op: str  # "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "==", "!=", "<", "<=", ">", ">="
     left: Expr
     right: Expr
     span: Span
@@ -251,9 +251,9 @@ class ForStmt:
 
 @dataclass(frozen=True)
 class TileOpStmt:
-    """Cooperative tile intrinsic statement: `tile_load(...)` or `tile_store(...)`."""
+    """Cooperative tile intrinsic statement: `tile_load(...)`, `tile_store(...)`, or `tile_dequant_q4(...)`."""
 
-    op: str  # "tile_load" | "tile_store"
+    op: str  # "tile_load" | "tile_store" | "tile_dequant_q4"
     args: tuple[Expr, ...]
     span: Span
 

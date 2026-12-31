@@ -44,6 +44,12 @@ from lang.codegen_m4 import (
     emit_gemm_kernel,
     resolve_gemm_grid_and_tg,
 )
+from lang.codegen_m5 import (
+    DEFAULT_QMM_TUNE_CONFIG,
+    QmmTuneConfig,
+    emit_qmm_kernel,
+    resolve_qmm_grid_and_tg,
+)
 from lang.ir import KernelIR
 
 # Metal type names matching MLX 0.33.0 custom metal_kernel headers
@@ -53,6 +59,7 @@ IR_TO_METAL_TYPE: dict[str, str] = {
     "bf16": "bfloat16_t",
     "i32": "int",
     "u32": "uint",
+    "u16": "ushort",
     "u8": "uchar",
     "i8": "char",
     "bool": "bool",
@@ -64,6 +71,7 @@ IR_TO_MLX_DTYPE_NAME: dict[str, str] = {
     "bf16": "mx.bfloat16",
     "i32": "mx.int32",
     "u32": "mx.uint32",
+    "u16": "mx.uint16",
     "u8": "mx.uint8",
     "i8": "mx.int8",
     "bool": "mx.bool_",
@@ -82,6 +90,8 @@ ALIAS_TO_IR_DTYPE: dict[str, str] = {
     "int32": "i32",
     "u32": "u32",
     "uint32": "u32",
+    "u16": "u16",
+    "uint16": "u16",
     "u8": "u8",
     "uint8": "u8",
     "i8": "i8",
@@ -115,14 +125,19 @@ class MlxMetalKernelArtifact:
     ir: KernelIR
     tune_config: TuneConfig = TuneConfig()
     gemm_config: GemmTuneConfig | None = None
+    qmm_config: QmmTuneConfig | None = None
 
     def with_tune_config(self, cfg: TuneConfig) -> "MlxMetalKernelArtifact":
         """Re-lower this kernel's verified IR with a different TuneConfig."""
-        return generate_mlx_metal_kernel(self.ir, tune_config=cfg, gemm_config=self.gemm_config)
+        return generate_mlx_metal_kernel(self.ir, tune_config=cfg, gemm_config=self.gemm_config, qmm_config=self.qmm_config)
 
     def with_gemm_config(self, cfg: GemmTuneConfig) -> "MlxMetalKernelArtifact":
         """Re-lower this GEMM kernel's verified IR with a different GemmTuneConfig."""
-        return generate_mlx_metal_kernel(self.ir, tune_config=self.tune_config, gemm_config=cfg)
+        return generate_mlx_metal_kernel(self.ir, tune_config=self.tune_config, gemm_config=cfg, qmm_config=self.qmm_config)
+
+    def with_qmm_config(self, cfg: QmmTuneConfig) -> "MlxMetalKernelArtifact":
+        """Re-lower this QMM kernel's verified IR with a different QmmTuneConfig."""
+        return generate_mlx_metal_kernel(self.ir, tune_config=self.tune_config, gemm_config=self.gemm_config, qmm_config=cfg)
 
     def to_abi_dict(self) -> dict[str, Any]:
         """Export dict with all required_fields of codegen_abi.targets.mlx_metal_kernel."""
@@ -245,6 +260,7 @@ class MlxMetalKernelArtifact:
                 "bf16": mx.bfloat16,
                 "i32": mx.int32,
                 "u32": mx.uint32,
+                "u16": mx.uint16,
                 "u8": mx.uint8,
                 "i8": mx.int8,
                 "bool": mx.bool_,
@@ -286,7 +302,21 @@ class MlxMetalKernelArtifact:
 
         # Compute concrete (grid, threadgroup)
         p_stmt = next(s for s in self.ir.ast.body if isinstance(s, ParallelStmt))
-        if self.kind == "gemm":
+        if self.kind == "qmm":
+            m_dim = _eval_dim_expr(p_stmt.ranges[0].end, dims, buf_extents)
+            n_dim = _eval_dim_expr(p_stmt.ranges[1].end, dims, buf_extents)
+            rt_dtype = "bf16"
+            if input_arrays:
+                dt0 = input_arrays[0].dtype
+                if dt0 == mx.float32:
+                    rt_dtype = "fp32"
+                elif dt0 == mx.float16:
+                    rt_dtype = "fp16"
+                elif dt0 == mx.bfloat16:
+                    rt_dtype = "bf16"
+            qcfg = self.qmm_config or DEFAULT_QMM_TUNE_CONFIG
+            grid, threadgroup = resolve_qmm_grid_and_tg(m_dim, n_dim, qcfg, rt_dtype)
+        elif self.kind == "gemm":
             m_dim = _eval_dim_expr(p_stmt.ranges[0].end, dims, buf_extents)
             n_dim = _eval_dim_expr(p_stmt.ranges[1].end, dims, buf_extents)
             rt_dtype = "fp32"
@@ -521,6 +551,16 @@ class _MslEmitter:
             if fn == "select":
                 # Contract v0.2: metal::select(b, a, cond) returns a when cond is true
                 return f"metal::select({args[2]}, {args[1]}, {args[0]})"
+            if fn == "unpack_u4":
+                return f"((uint({args[0]}) >> (uint({args[1]}) * 4u)) & 0xFu)"
+            if fn == "unpack_bits":
+                bits = int(expr.args[2].value) if isinstance(expr.args[2], NumberLit) else 4
+                mask = (1 << bits) - 1
+                return f"((uint({args[0]}) >> (uint({args[1]}) * {bits}u)) & {mask}u)"
+            if fn == "dequant_affine":
+                return f"metal::fma(static_cast<float>({args[0]}), static_cast<float>({args[1]}), static_cast<float>({args[2]}))"
+            if fn == "popcount":
+                return f"metal::popcount({args[0]})"
             return f"metal::{fn}({', '.join(args)})"
 
         raise ValueError(f"Unsupported expression in inline emitter: {expr!r}")
@@ -799,6 +839,7 @@ def generate_mlx_metal_kernel(
     ir: KernelIR,
     tune_config: TuneConfig | None = None,
     gemm_config: GemmTuneConfig | None = None,
+    qmm_config: QmmTuneConfig | None = None,
 ) -> MlxMetalKernelArtifact:
     """Lower verified KernelIR into frozen ABI mlx_metal_kernel artifact."""
     cfg = tune_config or TuneConfig()
@@ -808,7 +849,33 @@ def generate_mlx_metal_kernel(
 
     header = ""
     resolved_gemm_cfg: GemmTuneConfig | None = None
-    if ir.kind == "gemm":
+    resolved_qmm_cfg: QmmTuneConfig | None = None
+    if ir.kind == "qmm":
+        if qmm_config is not None:
+            resolved_qmm_cfg = qmm_config
+        else:
+            gm = ir.gemm_meta or {}
+            bm = int(gm.get("bm", DEFAULT_QMM_TUNE_CONFIG.bm))
+            bn = int(gm.get("bn", DEFAULT_QMM_TUNE_CONFIG.bn))
+            bk = int(gm.get("bk", DEFAULT_QMM_TUNE_CONFIG.bk))
+            wm = 2 if bm >= 16 else 1
+            wn = 2 if bn >= 16 else 1
+            vw = 2 if (bk // 8) % 2 == 0 else 1
+            resolved_qmm_cfg = QmmTuneConfig(
+                bm=bm,
+                bn=bn,
+                bk=bk,
+                wm=wm,
+                wn=wn,
+                pad_a=8,
+                pad_b=8,
+                swizzle=4 if (bm >= 64 or bn >= 64) else 1,
+                vec_w=vw,
+                prefetch=True,
+                tg_dtype="half",
+            )
+        header, source = emit_qmm_kernel(emitter, p_stmt, resolved_qmm_cfg)
+    elif ir.kind == "gemm":
         if gemm_config is not None:
             resolved_gemm_cfg = gemm_config
         else:
@@ -867,4 +934,5 @@ def generate_mlx_metal_kernel(
         ir=ir,
         tune_config=cfg,
         gemm_config=resolved_gemm_cfg,
+        qmm_config=resolved_qmm_cfg,
     )

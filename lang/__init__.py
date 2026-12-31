@@ -28,6 +28,11 @@ from lang.codegen_m4 import (
     GemmTuneConfig,
     build_gemm_search_space,
 )
+from lang.codegen_m5 import (
+    DEFAULT_QMM_TUNE_CONFIG,
+    QmmTuneConfig,
+    build_qmm_search_space,
+)
 from lang.codegen_msl import MlxMetalKernelArtifact, generate_mlx_metal_kernel
 from lang.diagnostics import (
     COMPILE_DIAGNOSTICS_CONTRACT_VERSION,
@@ -66,6 +71,7 @@ def compile_source(
     dtype_specialization: dict[str, str] | None = None,
     tune_config: TuneConfig | None = None,
     gemm_config: GemmTuneConfig | None = None,
+    qmm_config: QmmTuneConfig | None = None,
 ) -> CompileResult:
     """Parse, validate, lower to Contract v0.2 IR, and generate mlx_metal_kernel MSL."""
     ast, diags = parse_source(source, filename=filename)
@@ -76,7 +82,7 @@ def compile_source(
     if ir is None or diags.has_errors:
         return CompileResult(ok=False, ast=ast, ir=None, artifact=None, diagnostics=diags)
 
-    artifact = generate_mlx_metal_kernel(ir, tune_config=tune_config, gemm_config=gemm_config)
+    artifact = generate_mlx_metal_kernel(ir, tune_config=tune_config, gemm_config=gemm_config, qmm_config=qmm_config)
     return CompileResult(ok=True, ast=ast, ir=ir, artifact=artifact, diagnostics=diags)
 
 
@@ -86,6 +92,7 @@ def compile_file(
     dtype_specialization: dict[str, str] | None = None,
     tune_config: TuneConfig | None = None,
     gemm_config: GemmTuneConfig | None = None,
+    qmm_config: QmmTuneConfig | None = None,
 ) -> CompileResult:
     """Read and compile a .x kernel file from disk."""
     file_path = Path(path)
@@ -96,6 +103,7 @@ def compile_file(
         dtype_specialization=dtype_specialization,
         tune_config=tune_config,
         gemm_config=gemm_config,
+        qmm_config=qmm_config,
     )
 
 
@@ -105,6 +113,7 @@ __all__ = [
     "CompileResult",
     "ConfigEval",
     "DEFAULT_GEMM_TUNE_CONFIG",
+    "DEFAULT_QMM_TUNE_CONFIG",
     "DEFAULT_SOFTMAX_TUNE_CONFIG",
     "Diagnostic",
     "DiagnosticBag",
@@ -116,12 +125,14 @@ __all__ = [
     "KernelDecl",
     "KernelIR",
     "MlxMetalKernelArtifact",
+    "QmmTuneConfig",
     "Span",
     "TuneConfig",
     "TuneSpace",
     "autotune_gemm",
     "autotune_kernel",
     "build_gemm_search_space",
+    "build_qmm_search_space",
     "compare_autotuner_vs_grid",
     "compare_gemm_autotuner_vs_grid",
     "compile_file",
