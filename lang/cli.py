@@ -20,6 +20,13 @@ from harness.stats import fmt_trunc
 from harness.thermal import THERMAL_DISCLOSURE
 from kernels.baselines import check_allclose, ensure_metal_device, make_inputs, resolve_dtype
 from lang import CompileResult, compile_file
+from lang.autotuner import (
+    KernelConfigEvaluator,
+    TuneSpace,
+    autotune_kernel,
+    compare_autotuner_vs_grid,
+    evaluate_exhaustive_grid,
+)
 from lang.codegen_msl import ALIAS_TO_IR_DTYPE
 
 M1_PRO_DRAM_PEAK_GB_S = 200.0
@@ -509,6 +516,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--md-out", type=Path, default=None)
     p_run.add_argument("--json", action="store_true", dest="as_json", help="Print JSON output to stdout.")
 
+    p_tune = sub.add_parser(
+        "tune",
+        help="Autotune a .x kernel and optionally verify against the exhaustive grid.",
+    )
+    p_tune.add_argument("kernel", type=Path, help="Path to .x kernel source file.")
+    p_tune.add_argument("--ref", type=Path, required=True, help="Path to Python/MLX reference module.")
+    p_tune.add_argument("--dtype", default="fp32", help="Dtype to tune (fp32, fp16, bf16).")
+    p_tune.add_argument("--shape", default="2048,4096", help="Tensor shape to tune, e.g. 2048,4096.")
+    p_tune.add_argument("--check-grid", action="store_true", help="Also run exhaustive grid check.")
+    p_tune.add_argument("--json-out", type=Path, default=None)
+
     return parser
 
 
@@ -560,6 +578,53 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             _print_run_console(payload)
         return code
+
+    if args.command == "tune":
+        compiled = compile_file(args.kernel)
+        if not compiled.ok or compiled.artifact is None:
+            print(compiled.diagnostics_json())
+            return 1
+        ref_mod = _load_ref_module(args.ref)
+        corr_ref = _get_correctness_ref_callable(ref_mod, compiled.artifact.name)
+        shape = _parse_shape_arg(args.shape)
+        inputs, scalars = _make_kernel_inputs(compiled.artifact, shape, args.dtype, ref_mod, seed=100)
+        exp_raw = corr_ref(*inputs, **scalars) if scalars else corr_ref(*inputs)
+        exp_arr = _to_tuple(exp_raw)[0]
+        mx.eval(exp_arr)
+        exp_np = np.asarray(exp_arr.astype(mx.float32), dtype=np.float32)
+        m_min = _estimate_m_min_bytes(compiled.artifact, shape, args.dtype, ref_mod)
+        evaluator = KernelConfigEvaluator(
+            compiled.artifact,
+            inputs,
+            exp_np,
+            dtype=args.dtype,
+            m_min_bytes=m_min,
+            scalars=scalars,
+            reduction_k=shape[-1],
+        )
+        space = TuneSpace()
+        eval_cb = lambda cfg, w, tr, it: evaluator.evaluate(
+            cfg, warmup_iters=w, trials=tr, inner_iters=it
+        )
+        batch_cb = lambda cfgs, w, tr, it: evaluator.evaluate_interleaved(
+            cfgs, warmup_iters=w, trials=tr, inner_iters=it, shuffle_seed=42
+        )
+        tune_res = autotune_kernel(eval_cb, space, batch_eval_fn=batch_cb)
+        out_payload: dict[str, Any] = {
+            "kernel_file": str(args.kernel),
+            "dtype": args.dtype,
+            "shape": list(shape),
+            "autotuner": tune_res,
+        }
+        if args.check_grid:
+            grid_res = evaluate_exhaustive_grid(eval_cb, space, batch_eval_fn=batch_cb)
+            out_payload["exhaustive_grid"] = grid_res
+            out_payload["comparison"] = compare_autotuner_vs_grid(tune_res, grid_res)
+        if args.json_out is not None:
+            args.json_out.parent.mkdir(parents=True, exist_ok=True)
+            args.json_out.write_text(json.dumps(out_payload, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(out_payload["comparison"] if "comparison" in out_payload else tune_res["best_config"], indent=2))
+        return 0
 
     return 2
 

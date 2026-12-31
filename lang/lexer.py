@@ -17,6 +17,10 @@ KEYWORDS = frozenset(
         "reduce_sum",
         "reduce_max",
         "reduce_min",
+        "shared",
+        "barrier",
+        "for",
+        "tile",
         "true",
         "false",
     }

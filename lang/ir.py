@@ -10,12 +10,14 @@ from typing import Any
 
 from lang.ast import (
     AssignStmt,
+    BarrierStmt,
     BinaryExpr,
     BoolLit,
     BufferParam,
     CallExpr,
     CastExpr,
     Expr,
+    ForStmt,
     IdentExpr,
     IfStmt,
     IndexExpr,
@@ -25,10 +27,18 @@ from lang.ast import (
     ParallelStmt,
     ReduceExpr,
     ScalarParam,
+    SharedDecl,
     Stmt,
+    TileOpStmt,
     UnaryExpr,
 )
 from lang.diagnostics import DiagnosticBag, FixHint, Span
+from lang.ir_m3 import (
+    check_barrier_stmt,
+    check_for_stmt,
+    check_shared_decl,
+    check_tile_op_stmt,
+)
 
 CONTRACT_PATH = Path(__file__).resolve().parent / "contract" / "v0.2.json"
 
@@ -130,6 +140,8 @@ class _IRLowerer:
         self.spec = dict(dtype_specialization or {})
         self.type_params: dict[str, str] = {}
         self.buffers: dict[str, BufferParam] = {}
+        self.shared_buffers: dict[str, tuple[str, int, str]] = {}
+        self.shared_memory_bytes: int = 0
         self.scalars: dict[str, ScalarParam] = {}
         self.dim_bindings: dict[str, tuple[str, int]] = {}
         self.written_outputs: set[str] = set()
@@ -366,7 +378,11 @@ class _IRLowerer:
             buffers=ir_buffers,
             scalars=ir_scalars,
             grid={"mode": "threads", "dims": grid_dims},
-            threadgroup={"dims": tg_dims, "simdgroup_width": 32},
+            threadgroup={
+                "dims": tg_dims,
+                "simdgroup_width": 32,
+                "shared_memory_bytes": self.shared_memory_bytes,
+            },
             body=self.body_ops,
             kind=kind,
             type_params=self.type_params,
@@ -459,7 +475,47 @@ class _IRLowerer:
                 )
             return
 
+        if isinstance(stmt, SharedDecl):
+            check_shared_decl(self, stmt, env, in_parallel=in_parallel)
+            return
+
+        if isinstance(stmt, BarrierStmt):
+            check_barrier_stmt(self, stmt, in_parallel=in_parallel)
+            return
+
+        if isinstance(stmt, ForStmt):
+            check_for_stmt(self, stmt, env, in_parallel=in_parallel)
+            return
+
+        if isinstance(stmt, TileOpStmt):
+            check_tile_op_stmt(self, stmt, env, in_parallel=in_parallel)
+            return
+
         if isinstance(stmt, AssignStmt):
+            if stmt.target in self.shared_buffers:
+                sh_dt, _, sh_gen = self.shared_buffers[stmt.target]
+                if len(stmt.indices) != 1:
+                    self.diags.error(
+                        "KLE0104",
+                        f"Shared buffer '{stmt.target}' has rank 1, got {len(stmt.indices)} indices.",
+                        stmt.span,
+                        [FixHint(summary=f"Index '{stmt.target}' with 1 coordinate.")],
+                    )
+                    return
+                idx_ssa, _ = self._check_expr(stmt.indices[0], env, expected="u32")
+                val_ssa, val_dt = self._check_expr(stmt.value, env, expected=sh_dt)
+                if val_dt is not None and val_dt != sh_dt:
+                    self.diags.error(
+                        "KLE0106",
+                        f"Cannot assign '{val_dt}' to shared buffer '{stmt.target}' of type '{sh_dt}'.",
+                        stmt.span,
+                        [FixHint(summary=f"Wrap value in `cast<{sh_gen}>(...)`.")],
+                    )
+                if idx_ssa is not None and val_ssa is not None:
+                    self.body_ops.append(
+                        {"op": "tg_store", "args": [stmt.target, idx_ssa, val_ssa], "attrs": {"vec_width": 1}, "dtype": sh_dt}
+                    )
+                return
             buf = self.buffers.get(stmt.target)
             if buf is None:
                 suggestion = _closest_match(stmt.target, set(self.buffers.keys()))
@@ -583,6 +639,22 @@ class _IRLowerer:
             return None, None
 
         if isinstance(expr, IndexExpr):
+            if expr.target in self.shared_buffers:
+                sh_dt, _, _ = self.shared_buffers[expr.target]
+                if len(expr.indices) != 1:
+                    self.diags.error(
+                        "KLE0104",
+                        f"Shared buffer '{expr.target}' has rank 1, got {len(expr.indices)} indices.",
+                        expr.span,
+                        [FixHint(summary=f"Index '{expr.target}' with 1 coordinate.")],
+                    )
+                    return None, None
+                idx_ssa, _ = self._check_expr(expr.indices[0], env, expected="u32")
+                dst = self._fresh_ssa()
+                self.body_ops.append(
+                    {"dst": dst, "op": "tg_load", "args": [expr.target, idx_ssa or "0"], "attrs": {"vec_width": 1}, "dtype": sh_dt}
+                )
+                return dst, sh_dt
             buf = self.buffers.get(expr.target)
             if buf is None:
                 suggestion = _closest_match(expr.target, set(self.buffers.keys()))

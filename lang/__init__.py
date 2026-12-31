@@ -7,6 +7,15 @@ from pathlib import Path
 from typing import Any
 
 from lang.ast import KernelDecl
+from lang.autotuner import (
+    ConfigEval,
+    KernelConfigEvaluator,
+    TuneSpace,
+    autotune_kernel,
+    compare_autotuner_vs_grid,
+    evaluate_exhaustive_grid,
+)
+from lang.codegen_m3 import DEFAULT_SOFTMAX_TUNE_CONFIG, TuneConfig
 from lang.codegen_msl import MlxMetalKernelArtifact, generate_mlx_metal_kernel
 from lang.diagnostics import (
     COMPILE_DIAGNOSTICS_CONTRACT_VERSION,
@@ -43,6 +52,7 @@ def compile_source(
     *,
     filename: str = "<memory>",
     dtype_specialization: dict[str, str] | None = None,
+    tune_config: TuneConfig | None = None,
 ) -> CompileResult:
     """Parse, validate, lower to Contract v0.2 IR, and generate mlx_metal_kernel MSL."""
     ast, diags = parse_source(source, filename=filename)
@@ -53,7 +63,7 @@ def compile_source(
     if ir is None or diags.has_errors:
         return CompileResult(ok=False, ast=ast, ir=None, artifact=None, diagnostics=diags)
 
-    artifact = generate_mlx_metal_kernel(ir)
+    artifact = generate_mlx_metal_kernel(ir, tune_config=tune_config)
     return CompileResult(ok=True, ast=ast, ir=ir, artifact=artifact, diagnostics=diags)
 
 
@@ -61,6 +71,7 @@ def compile_file(
     path: str | Path,
     *,
     dtype_specialization: dict[str, str] | None = None,
+    tune_config: TuneConfig | None = None,
 ) -> CompileResult:
     """Read and compile a .x kernel file from disk."""
     file_path = Path(path)
@@ -69,6 +80,7 @@ def compile_file(
         source,
         filename=str(file_path),
         dtype_specialization=dtype_specialization,
+        tune_config=tune_config,
     )
 
 
@@ -76,15 +88,23 @@ __all__ = [
     "COMPILE_DIAGNOSTICS_CONTRACT_VERSION",
     "CONTRACT_VERSION",
     "CompileResult",
+    "ConfigEval",
+    "DEFAULT_SOFTMAX_TUNE_CONFIG",
     "Diagnostic",
     "DiagnosticBag",
     "FixHint",
+    "KernelConfigEvaluator",
     "KernelDecl",
     "KernelIR",
     "MlxMetalKernelArtifact",
     "Span",
+    "TuneConfig",
+    "TuneSpace",
+    "autotune_kernel",
+    "compare_autotuner_vs_grid",
     "compile_file",
     "compile_source",
+    "evaluate_exhaustive_grid",
     "generate_mlx_metal_kernel",
     "lower_to_ir",
     "parse_source",

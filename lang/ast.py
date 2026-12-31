@@ -161,6 +161,46 @@ class IfStmt:
 
 
 @dataclass(frozen=True)
+class SharedDecl:
+    """Threadgroup shared memory buffer declaration: `shared buf: tensor<f32>[256];`."""
+
+    name: str
+    name_span: Span
+    dtype: TypeRef
+    size: int
+    span: Span
+
+
+@dataclass(frozen=True)
+class BarrierStmt:
+    """Threadgroup barrier statement: `barrier();`."""
+
+    scope: str
+    span: Span
+
+
+@dataclass(frozen=True)
+class ForStmt:
+    """Cooperative loop (`for c in 0..N`) or tiled loop (`for t in tile(0..N, 256)`)."""
+
+    var: str
+    var_span: Span
+    iter_range: RangeExpr
+    tile_size: int | None
+    body: tuple[Stmt, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
+class TileOpStmt:
+    """Cooperative tile intrinsic statement: `tile_load(...)` or `tile_store(...)`."""
+
+    op: str  # "tile_load" | "tile_store"
+    args: tuple[Expr, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
 class ParallelStmt:
     vars: tuple[str, ...]
     var_spans: tuple[Span, ...]
@@ -169,7 +209,7 @@ class ParallelStmt:
     span: Span
 
 
-Stmt = Union[LetStmt, AssignStmt, IfStmt, ParallelStmt]
+Stmt = Union[LetStmt, AssignStmt, IfStmt, ParallelStmt, SharedDecl, BarrierStmt, ForStmt, TileOpStmt]
 
 
 @dataclass(frozen=True)
