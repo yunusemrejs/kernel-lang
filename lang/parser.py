@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from lang.ast import (
     AssignStmt,
+    BarrierStmt,
     BinaryExpr,
     BoolLit,
     BufferParam,
@@ -11,6 +12,7 @@ from lang.ast import (
     CastExpr,
     DimExpr,
     Expr,
+    ForStmt,
     IdentExpr,
     IfStmt,
     IndexExpr,
@@ -22,7 +24,9 @@ from lang.ast import (
     RangeExpr,
     ReduceExpr,
     ScalarParam,
+    SharedDecl,
     Stmt,
+    TileOpStmt,
     TypeParam,
     TypeRef,
     UnaryExpr,
@@ -274,6 +278,14 @@ class Parser:
                 return self.parse_let_stmt()
             if self.cur.kind == "IF":
                 return self.parse_if_stmt()
+            if self.cur.kind == "SHARED":
+                return self.parse_shared_decl()
+            if self.cur.kind == "BARRIER":
+                return self.parse_barrier_stmt()
+            if self.cur.kind == "FOR":
+                return self.parse_for_stmt()
+            if self.cur.kind == "IDENT" and self.cur.value in ("tile_load", "tile_store") and self.peek().kind == "LPAREN":
+                return self.parse_tile_op_stmt()
             if self.cur.kind == "IDENT" and self.peek().kind == "LBRACKET":
                 return self.parse_assign_stmt()
 
@@ -284,7 +296,7 @@ class Parser:
                 tok.span,
                 [
                     FixHint(
-                        summary="Statements must start with `parallel`, `let`, `if`, or an indexed buffer assignment `out[i] = ...;`."
+                        summary="Statements must start with `parallel`, `let`, `if`, `shared`, `barrier`, `for`, `tile_load`/`tile_store`, or an indexed buffer assignment `out[i] = ...;`."
                     )
                 ],
             )
@@ -383,6 +395,74 @@ class Parser:
             else_body=tuple(else_body),
             span=kw.span.merge(end_tok.span),
         )
+
+    def parse_shared_decl(self) -> SharedDecl:
+        kw = self.expect("SHARED", "'shared' keyword")
+        name_tok = self.expect("IDENT", "shared buffer name")
+        self.expect("COLON", "':' after shared buffer name")
+        self.expect_contextual("tensor", "'tensor' keyword", "Use `shared buf: tensor<f32>[256];`.")
+        self.expect("LT", "'<' before shared element dtype")
+        dtype_ref = self.parse_type_ref()
+        self.expect("GT", "'>' after shared element dtype")
+        self.expect("LBRACKET", "'[' before shared buffer size")
+        size_tok = self.expect("INT", "positive integer shared buffer size")
+        self.expect("RBRACKET", "']' after shared buffer size")
+        semi = self.expect("SEMI", "';' terminating shared declaration")
+        return SharedDecl(
+            name=name_tok.value,
+            name_span=name_tok.span,
+            dtype=dtype_ref,
+            size=int(size_tok.value),
+            span=kw.span.merge(semi.span),
+        )
+
+    def parse_barrier_stmt(self) -> BarrierStmt:
+        kw = self.expect("BARRIER", "'barrier' keyword")
+        self.expect("LPAREN", "'(' after 'barrier'")
+        scope = "mem_threadgroup"
+        if self.cur.kind == "IDENT":
+            scope = self.advance().value
+        self.expect("RPAREN", "')' closing barrier()")
+        semi = self.expect("SEMI", "';' terminating barrier()")
+        return BarrierStmt(scope=scope, span=kw.span.merge(semi.span))
+
+    def parse_for_stmt(self) -> ForStmt:
+        kw = self.expect("FOR", "'for' keyword")
+        var_tok = self.expect("IDENT", "loop index variable")
+        self.expect_contextual("in", "'in' keyword after loop variable")
+        tile_size: int | None = None
+        if self.match("TILE"):
+            self.expect("LPAREN", "'(' after 'tile'")
+            rng = self.parse_range_expr()
+            self.expect("COMMA", "',' before tile size")
+            ts_tok = self.expect("INT", "positive integer tile size")
+            tile_size = int(ts_tok.value)
+            self.expect("RPAREN", "')' closing tile(0..N, TILE)")
+        else:
+            rng = self.parse_range_expr()
+        self.expect("LBRACE", "'{' opening for body")
+        body = self.parse_block_stmts()
+        rbrace = self.expect("RBRACE", "'}' closing for body")
+        return ForStmt(
+            var=var_tok.value,
+            var_span=var_tok.span,
+            iter_range=rng,
+            tile_size=tile_size,
+            body=tuple(body),
+            span=kw.span.merge(rbrace.span),
+        )
+
+    def parse_tile_op_stmt(self) -> TileOpStmt:
+        op_tok = self.expect("IDENT", "'tile_load' or 'tile_store'")
+        self.expect("LPAREN", "'(' starting tile op arguments")
+        args: list[Expr] = []
+        while self.cur.kind not in ("RPAREN", "EOF"):
+            args.append(self.parse_expr())
+            if not self.match("COMMA"):
+                break
+        self.expect("RPAREN", "')' closing tile op")
+        semi = self.expect("SEMI", "';' terminating tile op statement")
+        return TileOpStmt(op=op_tok.value, args=tuple(args), span=op_tok.span.merge(semi.span))
 
     def parse_range_expr(self) -> RangeExpr:
         start = self.parse_expr()

@@ -8,12 +8,14 @@ from typing import Any, Sequence
 
 from lang.ast import (
     AssignStmt,
+    BarrierStmt,
     BinaryExpr,
     BoolLit,
     BufferParam,
     CallExpr,
     CastExpr,
     Expr,
+    ForStmt,
     IdentExpr,
     IfStmt,
     IndexExpr,
@@ -22,8 +24,18 @@ from lang.ast import (
     ParallelStmt,
     ReduceExpr,
     ScalarParam,
+    SharedDecl,
     Stmt,
+    TileOpStmt,
     UnaryExpr,
+)
+from lang.codegen_m3 import (
+    TuneConfig,
+    emit_barrier_stmt,
+    emit_for_stmt,
+    emit_shared_decl,
+    emit_tg_cached_softmax_branch,
+    emit_tile_op_stmt,
 )
 from lang.ir import KernelIR
 
@@ -94,6 +106,11 @@ class MlxMetalKernelArtifact:
     kind: str
     ensure_row_contiguous: bool
     ir: KernelIR
+    tune_config: TuneConfig = TuneConfig()
+
+    def with_tune_config(self, cfg: TuneConfig) -> "MlxMetalKernelArtifact":
+        """Re-lower this kernel's verified IR with a different TuneConfig."""
+        return generate_mlx_metal_kernel(self.ir, tune_config=cfg)
 
     def to_abi_dict(self) -> dict[str, Any]:
         """Export dict with all required_fields of codegen_abi.targets.mlx_metal_kernel."""
@@ -223,7 +240,9 @@ class MlxMetalKernelArtifact:
                 outer_total *= _eval_dim_expr(rng.end, dims)
             red_expr = _find_first_reduce(p_stmt.body)
             inner_n = _eval_dim_expr(red_expr.iter_range.end, dims) if red_expr is not None else 256
-            if inner_n <= 128:
+            if self.tune_config.tg_size is not None:
+                tg_x = int(self.tune_config.tg_size)
+            elif inner_n <= 128:
                 tg_x = 32
             elif inner_n <= 512:
                 tg_x = 128
@@ -296,9 +315,12 @@ def _find_reduce_in_expr(expr: Expr) -> ReduceExpr | None:
 
 
 class _MslEmitter:
-    def __init__(self, ir: KernelIR) -> None:
+    def __init__(self, ir: KernelIR, tune_config: TuneConfig | None = None) -> None:
         self.ir = ir
+        self.tune = tune_config or TuneConfig()
+        self.tune.validate()
         self.buffers: dict[str, dict[str, Any]] = {b["name"]: b for b in ir.buffers}
+        self.shared_types: dict[str, str] = {}
         self.scalars: dict[str, dict[str, Any]] = {s["name"]: s for s in ir.scalars}
         self.reduce_counter = 0
 
@@ -308,6 +330,9 @@ class _MslEmitter:
         return IR_TO_METAL_TYPE[type_name]
 
     def _linear_index(self, buf_name: str, indices: Sequence[Expr], env_renames: dict[str, str]) -> str:
+        if buf_name not in self.buffers:
+            # 1D threadgroup shared buffer
+            return self._emit_expr(indices[0], env_renames)
         buf = self.buffers[buf_name]
         shape = buf["shape"]
         if len(indices) == 1:
@@ -464,30 +489,39 @@ class _MslEmitter:
                 ident_val = "INT_MAX" if acc_type == "int" else "UINT_MAX"
 
         bound_expr = self._emit_expr(red.iter_range.end, {})
+        u = max(1, int(self.tune.unroll))
         lines.append(f"{indent}{acc_type} {acc_var} = {ident_val};")
         lines.append(f"{indent}{{")
         lines.append(f"{indent}    const uint _red_n = uint({bound_expr});")
-        lines.append(f"{indent}    {acc_type} _a0 = {ident_val}, _a1 = {ident_val}, _a2 = {ident_val}, _a3 = {ident_val};")
         lines.append(f"{indent}    uint _c = _tid;")
-        lines.append(f"{indent}    const uint _stride4 = _tpg * 4u;")
-        lines.append(f"{indent}    for (; _c + _tpg * 3u < _red_n; _c += _stride4) {{")
-        for lane_k in range(4):
-            offset_expr = "_c" if lane_k == 0 else f"(_c + _tpg * {lane_k}u)"
-            lines.append(f"{indent}        {{")
-            lines.append(f"{indent}            const uint {red.iter_var} = {offset_expr};")
-            for st in red.body_stmts:
-                self._emit_elementwise_stmt(st, lines, indent + "            ", {})
-            val_code = self._emit_expr(red.yield_expr, {})
-            lines.append(f"{indent}            const {acc_type} _v = {val_code};")
-            lines.append(f"{indent}            {combine_tmpl.format(acc=f'_a{lane_k}', val='_v')}")
-            lines.append(f"{indent}        }}")
-        lines.append(f"{indent}    }}")
-        if red.op == "reduce_sum":
-            lines.append(f"{indent}    {acc_var} = (_a0 + _a1) + (_a2 + _a3);")
-        elif red.op == "reduce_max":
-            lines.append(f"{indent}    {acc_var} = metal::max(metal::max(_a0, _a1), metal::max(_a2, _a3));")
-        else:
-            lines.append(f"{indent}    {acc_var} = metal::min(metal::min(_a0, _a1), metal::min(_a2, _a3));")
+        if u > 1:
+            acc_decls = ", ".join(f"_a{k} = {ident_val}" for k in range(u))
+            lines.append(f"{indent}    {acc_type} {acc_decls};")
+            lines.append(f"{indent}    const uint _stride_u = _tpg * {u}u;")
+            lines.append(f"{indent}    for (; _c + _tpg * {u - 1}u < _red_n; _c += _stride_u) {{")
+            for lane_k in range(u):
+                offset_expr = "_c" if lane_k == 0 else f"(_c + _tpg * {lane_k}u)"
+                lines.append(f"{indent}        {{")
+                lines.append(f"{indent}            const uint {red.iter_var} = {offset_expr};")
+                for st in red.body_stmts:
+                    self._emit_elementwise_stmt(st, lines, indent + "            ", {})
+                val_code = self._emit_expr(red.yield_expr, {})
+                lines.append(f"{indent}            const {acc_type} _v = {val_code};")
+                lines.append(f"{indent}            {combine_tmpl.format(acc=f'_a{lane_k}', val='_v')}")
+                lines.append(f"{indent}        }}")
+            lines.append(f"{indent}    }}")
+            if red.op == "reduce_sum":
+                lines.append(f"{indent}    {acc_var} = " + " + ".join(f"_a{k}" for k in range(u)) + ";")
+            elif red.op == "reduce_max":
+                expr_m = "_a0"
+                for k in range(1, u):
+                    expr_m = f"metal::max({expr_m}, _a{k})"
+                lines.append(f"{indent}    {acc_var} = {expr_m};")
+            else:
+                expr_m = "_a0"
+                for k in range(1, u):
+                    expr_m = f"metal::min({expr_m}, _a{k})"
+                lines.append(f"{indent}    {acc_var} = {expr_m};")
         lines.append(f"{indent}    for (; _c < _red_n; _c += _tpg) {{")
         lines.append(f"{indent}        const uint {red.iter_var} = _c;")
         for st in red.body_stmts:
@@ -537,6 +571,39 @@ class _MslEmitter:
             return CallExpr(expr.callee, new_args, expr.span)
         return expr
 
+    def _emit_coop_stmt(self, st: Stmt, lines: list[str], indent: str, env_renames: dict[str, str]) -> None:
+        if isinstance(st, SharedDecl):
+            emit_shared_decl(self, st, lines, indent)
+        elif isinstance(st, BarrierStmt):
+            emit_barrier_stmt(st, lines, indent)
+        elif isinstance(st, TileOpStmt):
+            emit_tile_op_stmt(self, st, lines, indent, env_renames)
+        elif isinstance(st, ForStmt):
+            emit_for_stmt(self, st, lines, indent, env_renames, self.tune.unroll)
+        elif isinstance(st, LetStmt):
+            rewritten = self._hoist_reduces(st.value, lines, indent)
+            self._emit_elementwise_stmt(
+                LetStmt(st.name, st.name_span, st.dtype, rewritten, st.span),
+                lines,
+                indent,
+                env_renames,
+            )
+        elif isinstance(st, AssignStmt):
+            rewritten = self._hoist_reduces(st.value, lines, indent)
+            lin = self._linear_index(st.target, st.indices, env_renames)
+            rhs = self._emit_expr(rewritten, env_renames)
+            lines.append(f"{indent}{st.target}[{lin}] = {rhs};")
+        elif isinstance(st, IfStmt):
+            cond = self._emit_expr(st.cond, env_renames)
+            lines.append(f"{indent}if ({cond}) {{")
+            for s in st.then_body:
+                self._emit_coop_stmt(s, lines, indent + "    ", env_renames)
+            if st.else_body:
+                lines.append(f"{indent}}} else {{")
+                for s in st.else_body:
+                    self._emit_coop_stmt(s, lines, indent + "    ", env_renames)
+            lines.append(f"{indent}}}")
+
     def emit_reduction(self, p_stmt: ParallelStmt) -> str:
         lines = self._emit_dim_and_scalar_prolog()
         bounds = [self._emit_expr(r.end, {}) for r in p_stmt.ranges]
@@ -564,16 +631,13 @@ class _MslEmitter:
                     lines.append(f"const uint {vname} = _rem % uint({bnd});")
                     lines.append(f"_rem /= uint({bnd});")
 
+        if self.tune.tg_cache_elems > 0:
+            fast_lines = emit_tg_cached_softmax_branch(self, p_stmt, self.tune.tg_cache_elems, self.tune.unroll)
+            if fast_lines is not None:
+                lines.extend(fast_lines)
+
         for st in p_stmt.body:
-            if isinstance(st, LetStmt):
-                rewritten = self._hoist_reduces(st.value, lines, "")
-                self._emit_elementwise_stmt(
-                    LetStmt(st.name, st.name_span, st.dtype, rewritten, st.span),
-                    lines,
-                    "",
-                    {},
-                )
-            elif isinstance(st, AssignStmt):
+            if isinstance(st, AssignStmt) and st.target in self.buffers:
                 rewritten = self._hoist_reduces(st.value, lines, "")
                 lin = self._linear_index(st.target, st.indices, {})
                 rhs = self._emit_expr(rewritten, {})
@@ -581,15 +645,17 @@ class _MslEmitter:
                 lines.append(f"    {st.target}[{lin}] = {rhs};")
                 lines.append("}")
             else:
-                self._emit_elementwise_stmt(st, lines, "", {})
+                self._emit_coop_stmt(st, lines, "", {})
 
         return "\n".join(lines) + "\n"
 
 
-def generate_mlx_metal_kernel(ir: KernelIR) -> MlxMetalKernelArtifact:
+def generate_mlx_metal_kernel(ir: KernelIR, tune_config: TuneConfig | None = None) -> MlxMetalKernelArtifact:
     """Lower verified KernelIR into frozen ABI mlx_metal_kernel artifact."""
+    cfg = tune_config or TuneConfig()
+    cfg.validate()
     p_stmt = next(s for s in ir.ast.body if isinstance(s, ParallelStmt))
-    emitter = _MslEmitter(ir)
+    emitter = _MslEmitter(ir, tune_config=cfg)
     source = (
         emitter.emit_reduction(p_stmt)
         if ir.kind == "reduction"
@@ -623,4 +689,5 @@ def generate_mlx_metal_kernel(ir: KernelIR) -> MlxMetalKernelArtifact:
         kind=ir.kind,
         ensure_row_contiguous=True,
         ir=ir,
+        tune_config=cfg,
     )
