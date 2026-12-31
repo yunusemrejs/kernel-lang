@@ -13,6 +13,7 @@ from typing import Any
 MEMORY_METHOD = "memory_pressure+sysctl_vm_swapusage"
 MEMORY_PRESSURE_LEVELS = frozenset({"normal", "warn", "critical", "unknown"})
 MEMORY_PRESSURE_SOURCES = frozenset({"memory_pressure", "vm_stat", "mock", "unknown"})
+DEFAULT_SWAP_GROWTH_THRESHOLD_MB: float = 64.0
 
 _MEMORY_PRESSURE_RE = re.compile(
     r"System-wide memory free percentage:\s*([+-]?\d+(?:\.\d+)?)\s*%"
@@ -270,10 +271,28 @@ def snapshot_heavy_processes(top_n: int = 10) -> list[dict[str, Any]]:
         raise RuntimeError(f"Failed to parse ps output: {exc}") from exc
 
 
-def swap_grew(before: MemorySnapshot, after: MemorySnapshot) -> bool:
-    """Return True strictly when swap_used_mb increased between before and after snapshots."""
+def is_critical_memory_pressure(snapshot: MemorySnapshot) -> bool:
+    """Return True when snapshot indicates critical system-wide memory pressure."""
+    if not isinstance(snapshot, MemorySnapshot):
+        raise TypeError(f"snapshot must be a MemorySnapshot, got {type(snapshot).__name__}")
+    return snapshot.memory_pressure_level == "critical"
+
+
+def swap_grew(
+    before: MemorySnapshot,
+    after: MemorySnapshot,
+    threshold_mb: float = DEFAULT_SWAP_GROWTH_THRESHOLD_MB,
+) -> bool:
+    """Return True when swap_used_mb growth strictly exceeds threshold_mb."""
     if not isinstance(before, MemorySnapshot):
         raise TypeError(f"before must be a MemorySnapshot, got {type(before).__name__}")
     if not isinstance(after, MemorySnapshot):
         raise TypeError(f"after must be a MemorySnapshot, got {type(after).__name__}")
-    return after.swap_used_mb > before.swap_used_mb
+    if (
+        isinstance(threshold_mb, bool)
+        or not isinstance(threshold_mb, (int, float))
+        or not math.isfinite(float(threshold_mb))
+        or float(threshold_mb) < 0.0
+    ):
+        raise ValueError(f"threshold_mb must be a finite number >= 0.0, got {threshold_mb!r}")
+    return (after.swap_used_mb - before.swap_used_mb) > float(threshold_mb)

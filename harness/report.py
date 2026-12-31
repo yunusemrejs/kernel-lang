@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from harness.contract import validate_benchmark_result
+from harness.memory import classify_memory_pressure
 from harness.stats import fmt_trunc
 from harness.thermal import THERMAL_DISCLOSURE
 
@@ -17,15 +18,42 @@ def _fmt_opt_pct(value: float | None, decimals: int = 2) -> str:
     return f"{fmt_trunc(value, decimals)}%"
 
 
-def _render_memory_section(memory: dict[str, Any]) -> list[str]:
+def _render_memory_section(
+    memory: dict[str, Any],
+    abba_trials: list[dict[str, Any]] | None = None,
+    config: dict[str, Any] | None = None,
+) -> list[str]:
     discarded_swap = memory["discarded_swap_runs"]
     heavy_procs = memory["heavy_processes"]
+
+    threshold_mb = memory.get(
+        "swap_growth_threshold_mb",
+        (config or {}).get("swap_growth_threshold_mb"),
+    )
+    threshold_str = f"`{fmt_trunc(threshold_mb, 2)}`" if threshold_mb is not None else "`n/a`"
+
+    discard_on_crit = memory.get(
+        "discard_on_critical_memory_pressure",
+        (config or {}).get("discard_on_critical_memory_pressure"),
+    )
+    discard_on_crit_str = f"`{discard_on_crit}`" if discard_on_crit is not None else "`n/a`"
+
+    trial_deltas = [
+        float(t["swap_delta_mb"])
+        for t in (abba_trials or [])
+        if isinstance(t, dict) and "swap_delta_mb" in t
+    ]
+    max_trial_delta_str = (
+        f"`{fmt_trunc(max(trial_deltas), 2)}` MB" if trial_deltas else "`n/a`"
+    )
 
     section: list[str] = [
         "",
         "## Memory Pressure, Swap & Heavy Processes",
         "",
         f"- **Method:** `{memory['method']}`",
+        f"- **Swap Growth Discard Threshold (MB):** {threshold_str}",
+        f"- **Discard on Critical Memory Pressure:** {discard_on_crit_str}",
         f"- **Memory Pressure Before:** `{_fmt_opt_pct(memory['memory_pressure_free_pct_before'], 2)}` "
         f"(`{memory['memory_pressure_level_before']}`)",
         f"- **Memory Pressure After:** `{_fmt_opt_pct(memory['memory_pressure_free_pct_after'], 2)}` "
@@ -37,27 +65,37 @@ def _render_memory_section(memory: dict[str, Any]) -> list[str]:
         f"total `{fmt_trunc(memory['swap_total_mb_after'], 2)}` MB / "
         f"free `{fmt_trunc(memory['swap_free_mb_after'], 2)}` MB "
         f"(delta `{fmt_trunc(memory['swap_delta_mb'], 4)}` MB)",
-        f"- **Discarded Swap Runs:** `{len(discarded_swap)}`",
+        f"- **Max Observed Trial Swap Delta (Accepted Trials):** {max_trial_delta_str}",
+        f"- **Discarded Swap / Memory Pressure Runs:** `{len(discarded_swap)}`",
     ]
 
     if discarded_swap:
         section.extend(
             [
                 "",
-                "### Discarded Swap Runs",
+                "### Discarded Swap / Memory Pressure Runs",
                 "",
-                "| Trial Index | Arm | Swap Before (MB) | Swap After (MB) | Delta (MB) | Mem Free % Before | Mem Free % After | Timestamp (UTC) |",
-                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+                "| Trial Index | Arm | Swap Before (MB) | Swap After (MB) | Delta (MB) | Mem Pressure Before | Mem Pressure After | Reason | Timestamp (UTC) |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
             ]
         )
         for entry in discarded_swap:
+            lvl_before = entry.get(
+                "memory_pressure_level_before",
+                classify_memory_pressure(entry["memory_pressure_free_pct_before"]),
+            )
+            lvl_after = entry.get(
+                "memory_pressure_level_after",
+                classify_memory_pressure(entry["memory_pressure_free_pct_after"]),
+            )
             section.append(
                 f"| `{entry['trial_index']}` | `{entry['arm']}` | "
                 f"`{fmt_trunc(entry['swap_used_mb_before'], 2)}` | "
                 f"`{fmt_trunc(entry['swap_used_mb_after'], 2)}` | "
                 f"`{fmt_trunc(entry['swap_delta_mb'], 4)}` | "
-                f"`{_fmt_opt_pct(entry['memory_pressure_free_pct_before'], 2)}` | "
-                f"`{_fmt_opt_pct(entry['memory_pressure_free_pct_after'], 2)}` | "
+                f"`{_fmt_opt_pct(entry['memory_pressure_free_pct_before'], 2)}` (`{lvl_before}`) | "
+                f"`{_fmt_opt_pct(entry['memory_pressure_free_pct_after'], 2)}` (`{lvl_after}`) | "
+                f"`{entry['reason']}` | "
                 f"`{entry['timestamp_utc']}` |"
             )
 
@@ -238,7 +276,13 @@ def render_markdown(result: dict[str, Any]) -> str:
         lines.append("| _None (0 discarded throttled runs)_ | - | - | - | - | - | - |")
 
     if "memory_report" in result:
-        lines.extend(_render_memory_section(result["memory_report"]))
+        lines.extend(
+            _render_memory_section(
+                result["memory_report"],
+                result.get("abba_trials"),
+                config,
+            )
+        )
 
     lines.append("")
     return "\n".join(lines)

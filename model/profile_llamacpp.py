@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import struct
 import subprocess
 import sys
@@ -15,10 +16,16 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.append(str(_REPO_ROOT))
 
-from model.telemetry import M1_PRO_SPECS, capture_system_telemetry  # noqa: E402
+from model.telemetry import (  # noqa: E402
+    M1_PRO_SPECS,
+    capture_system_telemetry,
+    summarize_telemetry_delta,
+)
 
-LLAMA_BENCH_BIN = "/opt/homebrew/bin/llama-bench"
-LLAMA_COMPLETION_BIN = "/opt/homebrew/bin/llama-completion"
+_LOCAL_LLAMA_BENCH = _REPO_ROOT / "tmp" / "llama.cpp" / "build_clt" / "bin" / "llama-bench"
+_LOCAL_LLAMA_CLI = _REPO_ROOT / "tmp" / "llama.cpp" / "build_clt" / "bin" / "llama-cli"
+LLAMA_BENCH_BIN = str(_LOCAL_LLAMA_BENCH) if _LOCAL_LLAMA_BENCH.exists() else "/opt/homebrew/bin/llama-bench"
+LLAMA_COMPLETION_BIN = str(_LOCAL_LLAMA_CLI) if _LOCAL_LLAMA_CLI.exists() else "/opt/homebrew/bin/llama-completion"
 DEFAULT_GGUF = _REPO_ROOT / "models" / "qwen3.5-9b-gguf" / "Qwen3.5-9B-Q4_K_M.gguf"
 DEFAULT_OUT = _REPO_ROOT / "tmp" / "llamacpp_profile.json"
 
@@ -71,9 +78,11 @@ def _read_gguf_value(fh: Any, vtype: int, max_array_elems: int = 32) -> Any:
     raise ValueError(f"Unsupported GGUF value type: {vtype}")
 
 
-def read_gguf_metadata(gguf_path: Path) -> dict[str, Any]:
-    """Read GGUF header metadata key-value pairs without loading tensor data."""
+def _gguf_tensor_stats(gguf_path: Path) -> dict[str, Any]:
+    """Read GGUF header + tensor descriptors in O(tensors) to get exact param count and tensor data bytes."""
     meta: dict[str, Any] = {}
+    total_params = 0
+    tensor_count_parsed = 0
     with gguf_path.open("rb") as fh:
         magic = fh.read(4)
         if magic != b"GGUF":
@@ -88,14 +97,39 @@ def read_gguf_metadata(gguf_path: Path) -> dict[str, Any]:
             key = _read_gguf_string(fh)
             (vtype,) = struct.unpack("<I", fh.read(4))
             val = _read_gguf_value(fh, vtype)
-            # Filter out huge tokenizer arrays to keep JSON compact
             if not key.startswith("tokenizer.ggml.") or key in (
                 "tokenizer.ggml.model",
                 "tokenizer.ggml.bos_token_id",
                 "tokenizer.ggml.eos_token_id",
             ):
                 meta[key] = val
-    return meta
+        # Read tensor info table immediately following KV pairs
+        for _ in range(tensor_count):
+            _tname = _read_gguf_string(fh)
+            (n_dims,) = struct.unpack("<I", fh.read(4))
+            dims = struct.unpack(f"<{n_dims}Q", fh.read(8 * n_dims))
+            _ttype, _toffset = struct.unpack("<IQ", fh.read(12))
+            numel = 1
+            for d in dims:
+                numel *= int(d)
+            total_params += numel
+            tensor_count_parsed += 1
+        alignment = int(meta.get("general.alignment", 32))
+        pos = fh.tell()
+        data_start = ((pos + alignment - 1) // alignment) * alignment
+    tensor_data_bytes = max(0, gguf_path.stat().st_size - data_start)
+    return {
+        "metadata": meta,
+        "tensor_count": tensor_count_parsed,
+        "total_params": total_params,
+        "data_start_offset": data_start,
+        "tensor_data_bytes": tensor_data_bytes,
+    }
+
+
+def read_gguf_metadata(gguf_path: Path) -> dict[str, Any]:
+    """Read GGUF header metadata key-value pairs without loading tensor data."""
+    return _gguf_tensor_stats(gguf_path)["metadata"]
 
 
 def _run_llama_bench(cmd: list[str], timeout: int = 1800) -> dict[str, Any]:
@@ -124,6 +158,7 @@ def _run_llama_bench(cmd: list[str], timeout: int = 1800) -> dict[str, Any]:
         "stderr_tail": "\n".join(proc.stderr.splitlines()[-40:]),
         "telemetry_before": before,
         "telemetry_after": after,
+        "telemetry_summary": summarize_telemetry_delta(before, after),
     }
 
 
@@ -207,14 +242,17 @@ def _summarize_regime(
     stddev_ts = float(row.get("stddev_ts", 0.0))
     ms_per_token = 1000.0 / avg_ts if avg_ts > 0 else 0.0
     ms_per_layer = ms_per_token / n_layers if n_layers > 0 else 0.0
+    samples = row.get("samples_ts", [])
+    median_ts = float(statistics.median(samples)) if samples else avg_ts
     out: dict[str, Any] = {
         "n_prompt": int(row.get("n_prompt", 0)),
         "n_gen": int(row.get("n_gen", 0)),
         "n_depth": int(row.get("n_depth", 0)),
         "flash_attn": int(row.get("flash_attn", 0)),
         "avg_ts": round(avg_ts, 3),
+        "median_ts": round(median_ts, 3),
         "stddev_ts": round(stddev_ts, 3),
-        "samples_ts": row.get("samples_ts", []),
+        "samples_ts": samples,
         "ms_per_token": round(ms_per_token, 4),
         "ms_per_layer": round(ms_per_layer, 4),
     }
@@ -225,20 +263,52 @@ def _summarize_regime(
     return out
 
 
+def _capture_abi_diagnostic() -> dict[str, Any]:
+    """Capture otool -L and llama-completion --version to diagnose host binary/ggml ABI state."""
+    ot = subprocess.run(["otool", "-L", LLAMA_BENCH_BIN], capture_output=True, text=True, check=False)
+    ver = subprocess.run([LLAMA_COMPLETION_BIN, "--version"], capture_output=True, text=True, check=False)
+    ggml_real = str(Path("/opt/homebrew/opt/ggml/lib/libggml-base.0.dylib").resolve())
+    return {
+        "llama_bench_otool_L": ot.stdout.strip().splitlines(),
+        "llama_version_output": (ver.stdout + "\n" + ver.stderr).strip().splitlines(),
+        "resolved_libggml_base": ggml_real,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Profile Qwen3.5-9B GGUF with llama.cpp Metal")
     parser.add_argument("--model", type=Path, default=DEFAULT_GGUF)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--skip-perf-probe", action="store_true")
+    parser.add_argument("--llama-bench-bin", type=str, default=None)
+    parser.add_argument("--llama-cli-bin", type=str, default=None)
     args = parser.parse_args()
+
+    global LLAMA_BENCH_BIN, LLAMA_COMPLETION_BIN
+    if args.llama_bench_bin:
+        LLAMA_BENCH_BIN = args.llama_bench_bin
+    elif _LOCAL_LLAMA_BENCH.exists():
+        LLAMA_BENCH_BIN = str(_LOCAL_LLAMA_BENCH)
+    if args.llama_cli_bin:
+        LLAMA_COMPLETION_BIN = args.llama_cli_bin
+    elif _LOCAL_LLAMA_CLI.exists():
+        LLAMA_COMPLETION_BIN = str(_LOCAL_LLAMA_CLI)
+
+    source_commit = None
+    src_dir = _REPO_ROOT / "tmp" / "llama.cpp"
+    if src_dir.exists() and str(src_dir) in LLAMA_BENCH_BIN:
+        rev = subprocess.run(["git", "-C", str(src_dir), "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+        if rev.returncode == 0:
+            source_commit = rev.stdout.strip()
 
     gguf_path = args.model.resolve()
     if not gguf_path.exists():
         raise FileNotFoundError(f"GGUF model not found: {gguf_path}")
 
     file_size_bytes = gguf_path.stat().st_size
-    gguf_meta = read_gguf_metadata(gguf_path)
+    gguf_stats = _gguf_tensor_stats(gguf_path)
+    gguf_meta = gguf_stats["metadata"]
     arch = str(gguf_meta.get("general.architecture", "qwen35"))
     n_layers = int(gguf_meta.get(f"{arch}.block_count", 32))
 
@@ -249,18 +319,65 @@ def main() -> int:
     )
     use_fa = int(run1.get("flash_attn_used", 0))
 
-    # Run 2: matched-depth decode at 1k & 8k KV context
-    run2 = _run_llama_bench_with_fa_fallback(
-        ["-m", str(gguf_path), "-d", "1024,8192", "-p", "0", "-n", "128", "-r", str(args.repetitions)],
-        prefer_fa=bool(use_fa),
-    )
+    # Run 2: matched-depth decode at 1k & 8k KV context (only if run1 succeeded, avoiding duplicate crash)
+    if run1.get("results"):
+        run2 = _run_llama_bench_with_fa_fallback(
+            ["-m", str(gguf_path), "-d", "1024,8192", "-p", "0", "-n", "128", "-r", str(args.repetitions)],
+            prefer_fa=bool(use_fa),
+        )
+    else:
+        run2 = {"skipped": True, "reason": "run1_failed_no_results"}
 
     # Run 3: optional quick llama-completion Metal perf/metadata probe
-    run3 = None if args.skip_perf_probe else _run_perf_probe(gguf_path, use_fa)
+    run3 = None if (args.skip_perf_probe or not run1.get("results")) else _run_perf_probe(gguf_path, use_fa)
 
     all_rows = (run1.get("results") or []) + (run2.get("results") or [])
     if not all_rows:
-        raise RuntimeError("llama-bench produced no JSON rows; inspect stderr in output")
+        overall_before = run1["telemetry_before"]
+        overall_after = run1["telemetry_after"]
+        model_size_bytes = int(gguf_stats["tensor_data_bytes"])
+        model_n_params = int(gguf_stats["total_params"])
+        bpw = (model_size_bytes * 8.0 / model_n_params) if model_n_params > 0 else 0.0
+        file_bpw = (file_size_bytes * 8.0 / model_n_params) if model_n_params > 0 else 0.0
+        blocked_payload: dict[str, Any] = {
+            "runtime": "llama.cpp_metal",
+            "status": "blocked_host_abi_mismatch",
+            "error_summary": (
+                "Homebrew llama.cpp build 9190 (compiled against libggml 0.12.0) aborts against "
+                "installed libggml-base.0.27.0.dylib at src/ggml.c:6421 GGML_ASSERT(state->ne[0] == S_v) "
+                "in ggml_gated_delta_net during qwen35 graph_reserve."
+            ),
+            "abi_diagnostic": _capture_abi_diagnostic(),
+            "hardware_specs": M1_PRO_SPECS,
+            "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+            "telemetry_summary": summarize_telemetry_delta(overall_before, overall_after),
+            "model": {
+                "path": str(gguf_path),
+                "architecture": arch,
+                "n_layers": n_layers,
+                "file_size_bytes": file_size_bytes,
+                "file_size_gb": round(file_size_bytes / 1e9, 4),
+                "file_size_gib": round(file_size_bytes / (1024**3), 4),
+                "model_size_bytes": model_size_bytes,
+                "model_size_gb": round(model_size_bytes / 1e9, 4),
+                "model_size_gib": round(model_size_bytes / (1024**3), 4),
+                "model_n_params": model_n_params,
+                "bpw_model_size": round(bpw, 4),
+                "bpw_file_size": round(file_bpw, 4),
+                "gguf_metadata": gguf_meta,
+            },
+            "regimes": {},
+            "runs": {
+                "run1_prefill_and_base_decode": run1,
+                "run2_matched_depth_decode": run2,
+                "run3_perf_probe": run3,
+            },
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(blocked_payload, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote diagnostic blocked report to {args.out} ({args.out.stat().st_size:,} B)")
+        print("BLOCKER:", blocked_payload["error_summary"])
+        return 0
 
     first = all_rows[0]
     model_size_bytes = int(first.get("model_size", file_size_bytes))
@@ -284,13 +401,18 @@ def main() -> int:
         elif np_val == 0 and ng_val == 128 and nd_val == 8192:
             regimes["decode_8k"] = _summarize_regime(row, n_layers, model_size_bytes, is_decode=True)
 
+    overall_before = run1["telemetry_before"]
+    overall_after = (run3 or run2)["telemetry_after"]
     payload: dict[str, Any] = {
         "runtime": "llama.cpp_metal",
+        "llama_bench_bin": LLAMA_BENCH_BIN,
+        "source_commit": source_commit,
         "build_commit": first.get("build_commit"),
         "build_number": first.get("build_number"),
         "gpu_info": first.get("gpu_info"),
         "hardware_specs": M1_PRO_SPECS,
         "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "telemetry_summary": summarize_telemetry_delta(overall_before, overall_after),
         "model": {
             "path": str(gguf_path),
             "model_type": first.get("model_type"),

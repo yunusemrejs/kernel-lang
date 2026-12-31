@@ -1,6 +1,6 @@
 """kernel-lang native Apple Silicon MLX baselines package.
 
-Pins ``CONTRACT_VERSION = "0.1"`` and validates ``lang/contract/v0.1.json``.
+Pins ``CONTRACT_VERSION = "0.2"`` and validates ``lang/contract/v0.2.json``.
 """
 
 from __future__ import annotations
@@ -25,14 +25,14 @@ from kernels.baselines import (
     softmax_last_axis,
 )
 
-CONTRACT_VERSION: str = "0.1"
+CONTRACT_VERSION: str = "0.2"
 DEFAULT_CONTRACT_PATH: Path = (
     Path(__file__).resolve().parent.parent / "lang" / "contract" / f"v{CONTRACT_VERSION}.json"
 )
 
 
 def load_and_validate_contract(path: str | Path | None = None) -> dict[str, Any]:
-    """Load ``lang/contract/v0.1.json`` (or ``path``) and assert contract version parity."""
+    """Load ``lang/contract/v0.2.json`` (or ``path``) and assert contract version parity."""
     contract_path = Path(path) if path is not None else DEFAULT_CONTRACT_PATH
     if not contract_path.is_file():
         raise FileNotFoundError(f"Contract file not found: {contract_path}")

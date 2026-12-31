@@ -163,6 +163,33 @@ def capture_system_telemetry(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     }
 
 
+def summarize_telemetry_delta(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """Build a compact before/after telemetry summary including explicit swap_grew and delta MB."""
+    sw_b = before.get("swapusage", {}).get("used_mb")
+    sw_a = after.get("swapusage", {}).get("used_mb")
+    if isinstance(sw_b, (int, float)) and isinstance(sw_a, (int, float)):
+        swap_delta_mb = round(float(sw_a) - float(sw_b), 2)
+        swap_grew = bool(float(sw_a) > float(sw_b))
+    else:
+        swap_delta_mb = None
+        swap_grew = None
+    return {
+        "thermal_before": before.get("thermal", {}).get("thermal_state", "unknown"),
+        "thermal_after": after.get("thermal", {}).get("thermal_state", "unknown"),
+        "memory_pressure_free_pct_before": before.get("memory_pressure", {}).get("free_pct"),
+        "memory_pressure_free_pct_after": after.get("memory_pressure", {}).get("free_pct"),
+        "swap_used_mb_before": sw_b,
+        "swap_used_mb_after": sw_a,
+        "swap_delta_mb": swap_delta_mb,
+        "swap_grew": swap_grew,
+        "disk_home_avail_gib_after": after.get("disk_home", {}).get("avail_gib"),
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": before.get("top_processes_rss", [])[:5],
+        "heavy_processes_after": after.get("top_processes_rss", [])[:5],
+    }
+
+
 def compute_roofline(
     m_min_bytes: float,
     f_min_flops: float,

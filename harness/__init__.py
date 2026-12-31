@@ -1,4 +1,4 @@
-"""kernel-lang v0.1 benchmark harness package."""
+"""kernel-lang v0.2 benchmark harness package."""
 
 from harness.bench import (
     collect_versions,
@@ -13,11 +13,13 @@ from harness.contract import (
     validate_memory_report,
 )
 from harness.memory import (
+    DEFAULT_SWAP_GROWTH_THRESHOLD_MB,
     MEMORY_METHOD,
     MEMORY_PRESSURE_LEVELS,
     MEMORY_PRESSURE_SOURCES,
     MemorySnapshot,
     classify_memory_pressure,
+    is_critical_memory_pressure,
     parse_heavy_processes_output,
     parse_memory_pressure_output,
     parse_swapusage_output,
@@ -44,6 +46,7 @@ from harness.thermal import (
 
 __all__ = [
     "CONTRACT_VERSION",
+    "DEFAULT_SWAP_GROWTH_THRESHOLD_MB",
     "MEMORY_METHOD",
     "MEMORY_PRESSURE_LEVELS",
     "MEMORY_PRESSURE_SOURCES",
@@ -56,6 +59,7 @@ __all__ = [
     "compute_paired_stats",
     "fmt_trunc",
     "get_git_commit",
+    "is_critical_memory_pressure",
     "is_throttled",
     "load_and_validate_contract",
     "load_machine_info",

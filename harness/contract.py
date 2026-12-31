@@ -1,4 +1,4 @@
-"""Contract v0.1 loading and strict benchmark_result schema validation."""
+"""Contract v0.2 loading and strict benchmark_result schema validation."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ from harness.memory import (
 )
 from harness.thermal import THERMAL_ORDER
 
-CONTRACT_VERSION = "0.1"
-DEFAULT_CONTRACT_PATH = Path(__file__).resolve().parent.parent / "lang" / "contract" / "v0.1.json"
+CONTRACT_VERSION = "0.2"
+DEFAULT_CONTRACT_PATH = Path(__file__).resolve().parent.parent / "lang" / "contract" / "v0.2.json"
 
 _ALLOWED_MAX_THERMAL = frozenset({"nominal", "fair"})
 _DISCARDED_THERMAL_STATES = frozenset({"fair", "serious", "critical"})
@@ -44,7 +44,7 @@ def _require_nonempty_str(obj: dict[str, Any], key: str, ctx: str) -> str:
 
 
 def load_and_validate_contract(path: Path | str | None = None) -> dict[str, Any]:
-    """Read lang/contract/v0.1.json and verify pinned CONTRACT_VERSION."""
+    """Read lang/contract/v0.2.json and verify pinned CONTRACT_VERSION."""
     contract_path = Path(path) if path is not None else DEFAULT_CONTRACT_PATH
     if not contract_path.exists():
         raise FileNotFoundError(f"Contract file not found: {contract_path}")
@@ -151,6 +151,21 @@ def validate_memory_report(memory_report: dict[str, Any]) -> None:
     if memory_report["method"] != MEMORY_METHOD:
         raise ValueError(f"{ctx}.method must be {MEMORY_METHOD!r}, got {memory_report['method']!r}")
 
+    report_threshold: float | None = None
+    if "swap_growth_threshold_mb" in memory_report:
+        thr = memory_report["swap_growth_threshold_mb"]
+        if not _is_finite_number(thr) or float(thr) < 0.0:
+            raise ValueError(
+                f"{ctx}.swap_growth_threshold_mb must be a finite number >= 0, got {thr!r}"
+            )
+        report_threshold = float(thr)
+    if "discard_on_critical_memory_pressure" in memory_report:
+        if not isinstance(memory_report["discard_on_critical_memory_pressure"], bool):
+            raise ValueError(
+                f"{ctx}.discard_on_critical_memory_pressure must be a bool, "
+                f"got {memory_report['discard_on_critical_memory_pressure']!r}"
+            )
+
     for suffix in ("before", "after"):
         pct_key, lvl_key = f"memory_pressure_free_pct_{suffix}", f"memory_pressure_level_{suffix}"
         pct_val, lvl_val = memory_report[pct_key], memory_report[lvl_key]
@@ -198,14 +213,55 @@ def validate_memory_report(memory_report: dict[str, Any]) -> None:
             if not _is_finite_number(item[key]) or float(item[key]) < 0.0:
                 raise ValueError(f"{item_ctx}.{key} must be a finite number >= 0, got {item[key]!r}")
         swap_before, swap_after = float(item["swap_used_mb_before"]), float(item["swap_used_mb_after"])
-        if not (swap_after > swap_before):
-            raise ValueError(f"{item_ctx}.swap_used_mb_after ({swap_after}) must be > before ({swap_before})")
-        if not _is_finite_number(item["swap_delta_mb"]) or float(item["swap_delta_mb"]) <= 0.0:
-            raise ValueError(f"{item_ctx}.swap_delta_mb must be > 0, got {item['swap_delta_mb']!r}")
-        if not math.isclose(float(item["swap_delta_mb"]), swap_after - swap_before, rel_tol=1e-6, abs_tol=1e-6):
-            raise ValueError(f"{item_ctx}.swap_delta_mb ({item['swap_delta_mb']}) != {swap_after - swap_before}")
+        expected_item_delta = swap_after - swap_before
+        if not _is_finite_number(item["swap_delta_mb"]):
+            raise ValueError(
+                f"{item_ctx}.swap_delta_mb must be a finite number, got {item['swap_delta_mb']!r}"
+            )
+        if abs(float(item["swap_delta_mb"]) - expected_item_delta) > 1e-6:
+            raise ValueError(
+                f"{item_ctx}.swap_delta_mb ({item['swap_delta_mb']}) != {expected_item_delta}"
+            )
+
+        if "swap_growth_threshold_mb" in item:
+            item_thr_raw = item["swap_growth_threshold_mb"]
+            if not _is_finite_number(item_thr_raw) or float(item_thr_raw) < 0.0:
+                raise ValueError(
+                    f"{item_ctx}.swap_growth_threshold_mb must be a finite number >= 0, "
+                    f"got {item_thr_raw!r}"
+                )
+            item_threshold = float(item_thr_raw)
+        else:
+            item_threshold = report_threshold if report_threshold is not None else 0.0
+
         _validate_opt_pressure_pct(item["memory_pressure_free_pct_before"], f"{item_ctx}.memory_pressure_free_pct_before")
         _validate_opt_pressure_pct(item["memory_pressure_free_pct_after"], f"{item_ctx}.memory_pressure_free_pct_after")
+
+        for suffix in ("before", "after"):
+            lvl_key = f"memory_pressure_level_{suffix}"
+            pct_key = f"memory_pressure_free_pct_{suffix}"
+            if lvl_key in item:
+                lvl_val = item[lvl_key]
+                if not isinstance(lvl_val, str) or lvl_val not in MEMORY_PRESSURE_LEVELS:
+                    raise ValueError(f"{item_ctx}.{lvl_key} invalid: {lvl_val!r}")
+                expected_lvl = classify_memory_pressure(item[pct_key])
+                if lvl_val != expected_lvl:
+                    raise ValueError(
+                        f"{item_ctx}.{lvl_key}={lvl_val!r} inconsistent with {pct_key}={item[pct_key]!r}"
+                    )
+
+        swap_exceeded = expected_item_delta > item_threshold
+        mem_critical = (
+            item.get("memory_pressure_level_before") == "critical"
+            or item.get("memory_pressure_level_after") == "critical"
+        )
+        if not (swap_exceeded or mem_critical):
+            raise ValueError(
+                f"{item_ctx} must exceed swap threshold ({item_threshold} MB) or have critical "
+                f"memory pressure (got delta={expected_item_delta}, "
+                f"levels={item.get('memory_pressure_level_before')!r}/{item.get('memory_pressure_level_after')!r})"
+            )
+
         _require_nonempty_str(item, "timestamp_utc", item_ctx)
         _require_nonempty_str(item, "reason", item_ctx)
 
@@ -228,7 +284,7 @@ def validate_benchmark_result(
     result: dict[str, Any],
     contract: dict[str, Any] | None = None,
 ) -> None:
-    """Strictly validate a benchmark result dict against lang/contract/v0.1.json."""
+    """Strictly validate a benchmark result dict against lang/contract/v0.2.json."""
     if contract is None:
         contract = load_and_validate_contract()
     else:
@@ -383,6 +439,18 @@ def validate_benchmark_result(
             f"config.max_allowed_thermal_state must be in {sorted(_ALLOWED_MAX_THERMAL)}, "
             f"got {config['max_allowed_thermal_state']!r}"
         )
+    if "swap_growth_threshold_mb" in config:
+        if not _is_finite_number(config["swap_growth_threshold_mb"]) or float(config["swap_growth_threshold_mb"]) < 0.0:
+            raise ValueError(
+                f"config.swap_growth_threshold_mb must be a finite number >= 0, "
+                f"got {config['swap_growth_threshold_mb']!r}"
+            )
+    if "discard_on_critical_memory_pressure" in config:
+        if not isinstance(config["discard_on_critical_memory_pressure"], bool):
+            raise ValueError(
+                "config.discard_on_critical_memory_pressure must be a bool, "
+                f"got {config['discard_on_critical_memory_pressure']!r}"
+            )
 
     # arms
     arms = result["arms"]
@@ -444,6 +512,48 @@ def validate_benchmark_result(
                 f"pass_criteria.discarded_swap_trials must be an integer >= 0, "
                 f"got {criteria['discarded_swap_trials']!r}"
             )
+
+    # Optional abba_trials per-trial raw swap & memory pressure validation
+    if "abba_trials" in result:
+        abba_trials = result["abba_trials"]
+        if not isinstance(abba_trials, list):
+            raise ValueError("benchmark_result.abba_trials must be a list")
+        _swap_keys = ("swap_used_mb_before", "swap_used_mb_after", "swap_delta_mb")
+        for idx, trial in enumerate(abba_trials):
+            t_ctx = f"abba_trials[{idx}]"
+            if not isinstance(trial, dict):
+                raise ValueError(f"{t_ctx} must be a dict")
+            if any(k in trial for k in _swap_keys):
+                _require_keys(trial, _swap_keys, t_ctx)
+                for key in ("swap_used_mb_before", "swap_used_mb_after"):
+                    if not _is_finite_number(trial[key]) or float(trial[key]) < 0.0:
+                        raise ValueError(
+                            f"{t_ctx}.{key} must be a finite number >= 0, got {trial[key]!r}"
+                        )
+                if not _is_finite_number(trial["swap_delta_mb"]):
+                    raise ValueError(
+                        f"{t_ctx}.swap_delta_mb must be a finite number, got {trial['swap_delta_mb']!r}"
+                    )
+                expected_tdelta = float(trial["swap_used_mb_after"]) - float(trial["swap_used_mb_before"])
+                if abs(float(trial["swap_delta_mb"]) - expected_tdelta) > 1e-6:
+                    raise ValueError(
+                        f"{t_ctx}.swap_delta_mb ({trial['swap_delta_mb']}) != {expected_tdelta}"
+                    )
+            for suffix in ("before", "after"):
+                pct_key = f"memory_pressure_free_pct_{suffix}"
+                lvl_key = f"memory_pressure_level_{suffix}"
+                if pct_key in trial:
+                    _validate_opt_pressure_pct(trial[pct_key], f"{t_ctx}.{pct_key}")
+                if lvl_key in trial:
+                    lvl_val = trial[lvl_key]
+                    if not isinstance(lvl_val, str) or lvl_val not in MEMORY_PRESSURE_LEVELS:
+                        raise ValueError(f"{t_ctx}.{lvl_key} invalid: {lvl_val!r}")
+                    if pct_key in trial:
+                        expected_lvl = classify_memory_pressure(trial[pct_key])
+                        if lvl_val != expected_lvl:
+                            raise ValueError(
+                                f"{t_ctx}.{lvl_key}={lvl_val!r} inconsistent with {pct_key}={trial[pct_key]!r}"
+                            )
 
     # Optional memory_report (validated strictly whenever present)
     if "memory_report" in result:

@@ -19,6 +19,7 @@ from model.telemetry import (  # noqa: E402
     capture_system_telemetry,
     compute_roofline,
     ensure_clean_site_packages_import,
+    summarize_telemetry_delta,
 )
 
 _IMPORT_HYGIENE = ensure_clean_site_packages_import(_REPO_ROOT)
@@ -434,9 +435,11 @@ def _build_runtime_comparison(llama_path: Path, mlx_path: Path) -> dict[str, Any
         out["mlxlm_present"] = mlx_data is not None
         return out
 
-    out["status"] = "complete"
-    out["llamacpp_bpw"] = llama_data["model"]["bpw_model_size"]
-    out["mlxlm_effective_bpw_text"] = mlx_data["model"]["effective_bpw_text"]
+    out["status"] = "complete" if llama_data.get("regimes") else llama_data.get("status", "llamacpp_missing_regimes")
+    out["llamacpp_bpw"] = llama_data.get("model", {}).get("bpw_model_size")
+    out["mlxlm_effective_bpw_text"] = mlx_data.get("model", {}).get("effective_bpw_text")
+    if not llama_data.get("regimes"):
+        out["llamacpp_error_summary"] = llama_data.get("error_summary")
     regimes: dict[str, Any] = {}
     for reg in ("prefill_1k", "prefill_8k", "decode_1k", "decode_8k"):
         lr = llama_data["regimes"].get(reg)
@@ -516,7 +519,9 @@ def main() -> int:
         reg_before = capture_system_telemetry(_REPO_ROOT)
 
         lin_res = _profile_linear_layer(linear_layer, seq_len, is_decode, dtype, args.warmup, args.repeats)
+        mx.clear_cache()
         fa_res = _profile_full_attn_layer(full_layer, seq_len, cache_len, dtype, args.warmup, args.repeats)
+        mx.clear_cache()
 
         # Model-level final norm + lm_head (last token during decode; full seq during prefill, though generate only needs last token logits)
         D = int(text_cfg["hidden_size"])
@@ -564,6 +569,7 @@ def main() -> int:
             },
             "telemetry_before": reg_before,
             "telemetry_after": reg_after,
+            "telemetry_summary": summarize_telemetry_delta(reg_before, reg_after),
         }
         print(
             f"[{reg_name:10s}] full_layers={model_full_layers_ms:8.2f}ms | "
@@ -571,6 +577,20 @@ def main() -> int:
             f"fa_sdpa={_pct(w_fa_sdpa):5.1f}% rms={_pct(w_rms):4.1f}% swiglu={_pct(w_swiglu):4.1f}%",
             flush=True,
         )
+        # Persist partial JSON after each regime so progress survives
+        partial_payload: dict[str, Any] = {
+            "runtime": "mlx_lm_metal_ops",
+            "import_hygiene": _IMPORT_HYGIENE,
+            "hardware_specs": M1_PRO_SPECS,
+            "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+            "architecture": arch_info,
+            "regimes": regimes_out,
+            "telemetry_before": before_all,
+            "telemetry_after": reg_after,
+            "telemetry_summary": summarize_telemetry_delta(before_all, reg_after),
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(partial_payload, indent=2) + "\n", encoding="utf-8")
 
     after_all = capture_system_telemetry(_REPO_ROOT)
     payload: dict[str, Any] = {
@@ -583,6 +603,7 @@ def main() -> int:
         "runtime_comparison": _build_runtime_comparison(args.llama_json, args.mlx_json),
         "telemetry_before": before_all,
         "telemetry_after": after_all,
+        "telemetry_summary": summarize_telemetry_delta(before_all, after_all),
     }
 
     args.out.parent.mkdir(parents=True, exist_ok=True)

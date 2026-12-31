@@ -20,6 +20,7 @@ from model.telemetry import (  # noqa: E402
     M1_PRO_SPECS,
     capture_system_telemetry,
     ensure_clean_site_packages_import,
+    summarize_telemetry_delta,
 )
 
 # Resolve site-packages `kernels` before importing mlx_lm / transformers.
@@ -126,18 +127,19 @@ def _make_prompt_tokens(prompt_len: int, vocab_size: int) -> mx.array:
 
 
 def _prefill_prompt(model: Any, prompt_ids: mx.array, cache: Any, prefill_step_size: int) -> mx.array:
-    """Run prompt prefill cleanly in chunks matching mlx_lm default prefill_step_size."""
-    seq_len = prompt_ids.shape[1]
-    logits = None
+    """Run prompt prefill matching mlx_lm.generate_step: chunk prompt[:-1] without lm_head logits, then last token."""
+    seq_len = int(prompt_ids.shape[1])
     pos = 0
-    while pos < seq_len:
-        end = min(pos + prefill_step_size, seq_len)
-        chunk = prompt_ids[:, pos:end]
-        logits = model(chunk, cache=cache)
-        # Materialize cache & logits between chunks to bound peak activation RAM on 16 GB devices
-        mx.eval(logits, [c.state for c in cache])
-        pos = end
-    assert logits is not None
+    # Match mlx_lm/generate.py: evaluate only cache state on prefix chunks so lm_head is DCE'd on non-final tokens
+    while seq_len - pos > 1:
+        n_to_process = min(prefill_step_size, (seq_len - pos) - 1)
+        chunk = prompt_ids[:, pos : pos + n_to_process]
+        model(chunk, cache=cache)
+        mx.eval([c.state for c in cache])
+        mx.clear_cache()
+        pos += n_to_process
+    last_tok = prompt_ids[:, -1:]
+    logits = model(last_tok, cache=cache)
     return logits
 
 
@@ -160,7 +162,7 @@ def _benchmark_context(
 
     before = capture_system_telemetry(_REPO_ROOT)
 
-    for _ in range(repeats):
+    for rep_i in range(repeats):
         mx.clear_cache()
         mx.reset_peak_memory()
         cache = model.make_cache()
@@ -177,20 +179,28 @@ def _benchmark_context(
         pp_samples_ts.append(prompt_len / t_pp)
         pp_ms_samples.append((t_pp * 1000.0) / prompt_len)
 
-        # Matched-depth autoregressive decode timing (gen_tokens steps starting at depth=prompt_len)
+        # Matched-depth autoregressive decode timing with mlx_lm-style async_eval pipelining
         mx.synchronize()
         t1 = time.perf_counter()
         cur_tok = next_tok
         for _step in range(gen_tokens):
             step_logits = model(cur_tok, cache=cache)
-            cur_tok = mx.argmax(step_logits[:, -1, :], axis=-1, keepdims=True)
-            mx.eval(cur_tok)
+            next_y = mx.argmax(step_logits[:, -1, :], axis=-1, keepdims=True)
+            mx.async_eval(next_y)
+            cur_tok = next_y
+        mx.eval(cur_tok)
         mx.synchronize()
         t_tg = time.perf_counter() - t1
 
         tg_samples_ts.append(gen_tokens / t_tg)
         tg_ms_samples.append((t_tg * 1000.0) / gen_tokens)
         peak_mem_bytes_list.append(int(mx.get_peak_memory()))
+        print(
+            f"  [ctx={prompt_len} rep {rep_i+1}/{repeats}] pp={prompt_len/t_pp:.2f} tok/s ({t_pp:.2f}s) "
+            f"| tg={gen_tokens/t_tg:.2f} tok/s ({t_tg:.2f}s) "
+            f"| peak={peak_mem_bytes_list[-1]/(1024**3):.2f} GiB",
+            flush=True,
+        )
 
         del cache, logits, cur_tok, next_tok
         mx.clear_cache()
@@ -198,9 +208,11 @@ def _benchmark_context(
     after = capture_system_telemetry(_REPO_ROOT)
 
     pp_avg = statistics.mean(pp_samples_ts)
+    pp_med = statistics.median(pp_samples_ts)
     pp_std = statistics.stdev(pp_samples_ts) if len(pp_samples_ts) > 1 else 0.0
     pp_ms_tok = 1000.0 / pp_avg
     tg_avg = statistics.mean(tg_samples_ts)
+    tg_med = statistics.median(tg_samples_ts)
     tg_std = statistics.stdev(tg_samples_ts) if len(tg_samples_ts) > 1 else 0.0
     tg_ms_tok = 1000.0 / tg_avg
 
@@ -216,6 +228,7 @@ def _benchmark_context(
         "prompt_caching": False,
         "prefill": {
             "avg_ts": round(pp_avg, 3),
+            "median_ts": round(pp_med, 3),
             "stddev_ts": round(pp_std, 3),
             "samples_ts": [round(x, 3) for x in pp_samples_ts],
             "ms_per_token": round(pp_ms_tok, 4),
@@ -224,6 +237,7 @@ def _benchmark_context(
         "decode": {
             "depth": prompt_len,
             "avg_ts": round(tg_avg, 3),
+            "median_ts": round(tg_med, 3),
             "stddev_ts": round(tg_std, 3),
             "samples_ts": [round(x, 3) for x in tg_samples_ts],
             "ms_per_token": round(tg_ms_tok, 4),
@@ -234,8 +248,10 @@ def _benchmark_context(
         "peak_memory_bytes": peak_mem_max,
         "peak_memory_gb": round(peak_mem_max / 1e9, 4),
         "peak_memory_gib": round(peak_mem_max / (1024**3), 4),
+        "peak_memory_per_repeat_bytes": peak_mem_bytes_list,
         "telemetry_before": before,
         "telemetry_after": after,
+        "telemetry_summary": summarize_telemetry_delta(before, after),
     }
 
 
@@ -245,7 +261,8 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--gen-tokens", type=int, default=128)
-    parser.add_argument("--prefill-step-size", type=int, default=2048)
+    parser.add_argument("--prefill-step-size", type=int, default=512)
+    parser.add_argument("--skip-8k", action="store_true")
     args = parser.parse_args()
 
     model_dir = args.model_dir.resolve()
@@ -273,6 +290,7 @@ def main() -> int:
     load_s = time.perf_counter() - t_load0
     load_after = capture_system_telemetry(_REPO_ROOT)
 
+    print(f"Loaded {model_dir.name} in {load_s:.2f}s; running warmup...", flush=True)
     # Short warmup to compile Metal shaders (not timed)
     warm_cache = model.make_cache()
     warm_ids = _make_prompt_tokens(64, vocab_size)
@@ -286,6 +304,7 @@ def main() -> int:
     mx.synchronize()
     del warm_cache, warm_logits, tok
     mx.clear_cache()
+    print("Warmup complete; starting ctx=1024...", flush=True)
 
     ctx_1k = _benchmark_context(
         model=model,
@@ -297,46 +316,60 @@ def main() -> int:
         text_bytes=st_info["text_tensor_bytes"],
         prefill_step_size=args.prefill_step_size,
     )
-    ctx_8k = _benchmark_context(
-        model=model,
-        prompt_len=8192,
-        gen_tokens=args.gen_tokens,
-        repeats=args.repeats,
-        vocab_size=vocab_size,
-        n_layers=n_layers,
-        text_bytes=st_info["text_tensor_bytes"],
-        prefill_step_size=args.prefill_step_size,
-    )
 
-    payload: dict[str, Any] = {
-        "runtime": "mlx_lm",
-        "mlx_lm_version": getattr(mlx_lm, "__version__", "unknown"),
-        "mlx_device": str(mx.default_device()),
-        "import_hygiene": _IMPORT_HYGIENE,
-        "hardware_specs": M1_PRO_SPECS,
-        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
-        "model": {
-            "path": str(model_dir),
-            "model_type": cfg.get("model_type"),
-            "architectures": cfg.get("architectures"),
-            "n_layers": n_layers,
-            "vocab_size": vocab_size,
-            "quantization": quant,
-            "load_time_s": round(load_s, 3),
-            **st_info,
-        },
-        "load_telemetry": {"before": load_before, "after": load_after},
-        "regimes": {
-            "prefill_1k": ctx_1k["prefill"],
-            "decode_1k": ctx_1k["decode"],
-            "prefill_8k": ctx_8k["prefill"],
-            "decode_8k": ctx_8k["decode"],
-        },
-        "contexts": {
-            "ctx_1k": ctx_1k,
-            "ctx_8k": ctx_8k,
-        },
-    }
+    def _build_payload(c1k: dict[str, Any], c8k: dict[str, Any] | None) -> dict[str, Any]:
+        last_after = (c8k or c1k)["telemetry_after"]
+        regimes: dict[str, Any] = {
+            "prefill_1k": c1k["prefill"],
+            "decode_1k": c1k["decode"],
+        }
+        contexts: dict[str, Any] = {"ctx_1k": c1k}
+        if c8k is not None:
+            regimes["prefill_8k"] = c8k["prefill"]
+            regimes["decode_8k"] = c8k["decode"]
+            contexts["ctx_8k"] = c8k
+        return {
+            "runtime": "mlx_lm",
+            "mlx_lm_version": getattr(mlx_lm, "__version__", "unknown"),
+            "mlx_device": str(mx.default_device()),
+            "import_hygiene": _IMPORT_HYGIENE,
+            "hardware_specs": M1_PRO_SPECS,
+            "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+            "telemetry_summary": summarize_telemetry_delta(load_before, last_after),
+            "model": {
+                "path": str(model_dir),
+                "model_type": cfg.get("model_type"),
+                "architectures": cfg.get("architectures"),
+                "n_layers": n_layers,
+                "vocab_size": vocab_size,
+                "quantization": quant,
+                "load_time_s": round(load_s, 3),
+                **st_info,
+            },
+            "load_telemetry": {"before": load_before, "after": load_after},
+            "regimes": regimes,
+            "contexts": contexts,
+        }
+
+    # Persist partial JSON immediately after 1k so progress survives if 8k hits RAM/swap pressure
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(_build_payload(ctx_1k, None), indent=2) + "\n", encoding="utf-8")
+    print(f"Saved partial 1k JSON to {args.out}; starting ctx=8192...", flush=True)
+
+    ctx_8k = None
+    if not args.skip_8k:
+        ctx_8k = _benchmark_context(
+            model=model,
+            prompt_len=8192,
+            gen_tokens=args.gen_tokens,
+            repeats=args.repeats,
+            vocab_size=vocab_size,
+            n_layers=n_layers,
+            text_bytes=st_info["text_tensor_bytes"],
+            prefill_step_size=args.prefill_step_size,
+        )
+
+    payload = _build_payload(ctx_1k, ctx_8k)
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")

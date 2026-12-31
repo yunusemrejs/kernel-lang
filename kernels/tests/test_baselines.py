@@ -100,10 +100,10 @@ def _seed_for(tag: str, shape: tuple[int, ...], dtype_name: str) -> int:
 
 
 def test_contract_version_and_metal_device() -> None:
-    assert CONTRACT_VERSION == "0.1"
+    assert CONTRACT_VERSION == "0.2"
     loaded = load_and_validate_contract()
-    assert loaded["version"] == "0.1"
-    assert loaded["contract_version"] == "0.1"
+    assert loaded["version"] == "0.2"
+    assert loaded["contract_version"] == "0.2"
     assert mx.default_device() == mx.Device(mx.gpu, 0)
     assert ensure_metal_device() == mx.Device(mx.gpu, 0)
     assert set(BASELINE_REGISTRY.keys()) == {
@@ -315,8 +315,8 @@ def test_check_allclose_scaling_policy_and_negative_boundaries() -> None:
 
 
 def test_contract_loader_rejects_bad_version_and_missing_file(tmp_path: Path) -> None:
-    bad_contract = tmp_path / "bad_v0.2.json"
-    bad_contract.write_text(json.dumps({"version": "0.2", "correctness": {}}), encoding="utf-8")
+    bad_contract = tmp_path / "bad_v9.9.json"
+    bad_contract.write_text(json.dumps({"version": "9.9", "correctness": {}}), encoding="utf-8")
     with pytest.raises(ValueError, match="Contract version mismatch"):
         load_and_validate_contract(bad_contract)
 

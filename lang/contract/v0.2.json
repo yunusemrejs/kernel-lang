@@ -1,0 +1,2061 @@
+{
+  "version": "0.2",
+  "contract_version": "0.2",
+  "title": "kernel-lang v0.1 Frozen Contract",
+  "status": "m0_draft_frozen",
+  "description": "Versioned contract v0.2 for the agent-first Apple Silicon Metal kernel language: extends v0.1 with mandatory memory_report / swap-growth gating schema and freezes codegen_abi to mlx_metal_kernel based on M0 Apple M1 Pro Qwen3.5-9B profiling (results/m0/target.md).",
+  "ir_schema": {
+    "type_names": [
+      "f32",
+      "f16",
+      "bf16",
+      "i32",
+      "u32",
+      "u8",
+      "i8",
+      "bool"
+    ],
+    "types": {
+      "f32": {
+        "bit_width": 32,
+        "byte_size": 4,
+        "category": "float",
+        "metal_type": "float",
+        "mlx_dtype": "float32",
+        "numpy_dtype": "float32"
+      },
+      "f16": {
+        "bit_width": 16,
+        "byte_size": 2,
+        "category": "float",
+        "metal_type": "half",
+        "mlx_dtype": "float16",
+        "numpy_dtype": "float16"
+      },
+      "bf16": {
+        "bit_width": 16,
+        "byte_size": 2,
+        "category": "float",
+        "metal_type": "bfloat",
+        "mlx_dtype": "bfloat16",
+        "numpy_dtype": "bfloat16"
+      },
+      "i32": {
+        "bit_width": 32,
+        "byte_size": 4,
+        "category": "signed_int",
+        "metal_type": "int",
+        "mlx_dtype": "int32",
+        "numpy_dtype": "int32"
+      },
+      "u32": {
+        "bit_width": 32,
+        "byte_size": 4,
+        "category": "unsigned_int",
+        "metal_type": "uint",
+        "mlx_dtype": "uint32",
+        "numpy_dtype": "uint32"
+      },
+      "u8": {
+        "bit_width": 8,
+        "byte_size": 1,
+        "category": "unsigned_int",
+        "metal_type": "uchar",
+        "mlx_dtype": "uint8",
+        "numpy_dtype": "uint8"
+      },
+      "i8": {
+        "bit_width": 8,
+        "byte_size": 1,
+        "category": "signed_int",
+        "metal_type": "char",
+        "mlx_dtype": "int8",
+        "numpy_dtype": "int8"
+      },
+      "bool": {
+        "bit_width": 8,
+        "byte_size": 1,
+        "category": "bool",
+        "metal_type": "bool",
+        "mlx_dtype": "bool_",
+        "numpy_dtype": "bool"
+      }
+    },
+    "kernel_schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://kernel-lang.local/contract/v0.1/kernel_schema.json",
+      "type": "object",
+      "required": [
+        "name",
+        "params",
+        "buffers",
+        "scalars",
+        "grid",
+        "threadgroup",
+        "body"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+        },
+        "params": {
+          "type": "array",
+          "description": "Ordered positional parameter names referencing entries in buffers and scalars.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "buffers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "dtype",
+              "address_space",
+              "access",
+              "rank"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "dtype": {
+                "enum": [
+                  "f32",
+                  "f16",
+                  "bf16",
+                  "i32",
+                  "u32",
+                  "u8",
+                  "i8",
+                  "bool"
+                ]
+              },
+              "address_space": {
+                "enum": [
+                  "device",
+                  "constant",
+                  "threadgroup"
+                ]
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write",
+                  "read_write"
+                ]
+              },
+              "rank": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              "contiguous": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "scalars": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "dtype"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "dtype": {
+                "enum": [
+                  "f32",
+                  "f16",
+                  "bf16",
+                  "i32",
+                  "u32",
+                  "u8",
+                  "i8",
+                  "bool"
+                ]
+              },
+              "compile_time": {
+                "type": "boolean",
+                "default": false
+              }
+            }
+          }
+        },
+        "grid": {
+          "type": "object",
+          "required": [
+            "mode",
+            "dims"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "threads",
+                "threadgroups"
+              ]
+            },
+            "dims": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "threadgroup": {
+          "type": "object",
+          "required": [
+            "dims"
+          ],
+          "properties": {
+            "dims": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1024
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "simdgroup_width": {
+              "type": "integer",
+              "const": 32
+            },
+            "max_total_threads": {
+              "type": "integer",
+              "default": 1024
+            },
+            "shared_memory_bytes": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 32768,
+              "default": 0
+            }
+          }
+        },
+        "body": {
+          "type": "array",
+          "description": "Ordered SSA operations and structured control-flow nodes (let, for, if, op).",
+          "items": {
+            "type": "object",
+            "required": [
+              "op"
+            ],
+            "properties": {
+              "dst": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              },
+              "args": {
+                "type": "array"
+              },
+              "attrs": {
+                "type": "object"
+              },
+              "dtype": {
+                "enum": [
+                  "f32",
+                  "f16",
+                  "bf16",
+                  "i32",
+                  "u32",
+                  "u8",
+                  "i8",
+                  "bool"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "ops": {
+      "elementwise": {
+        "add": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "a + b"
+        },
+        "sub": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "a - b"
+        },
+        "mul": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "a * b"
+        },
+        "div": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "a / b"
+        },
+        "neg": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "i8"
+          ],
+          "metal": "-x"
+        },
+        "exp": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "metal::exp(x)"
+        },
+        "log": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "metal::log(x)"
+        },
+        "sqrt": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "metal::sqrt(x)"
+        },
+        "rsqrt": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "metal::rsqrt(x)"
+        },
+        "silu": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "x / (1.0f + metal::exp(-x))"
+        },
+        "gelu": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {
+            "approx": [
+              "tanh",
+              "exact"
+            ]
+          },
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "0.5f * x * (1.0f + metal::tanh(0.7978845608f * (x + 0.044715f * x * x * x)))"
+        },
+        "tanh": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "metal::tanh(x)"
+        },
+        "max": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "metal::max(a, b)"
+        },
+        "min": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "metal::min(a, b)"
+        },
+        "select": {
+          "inputs": [
+            "cond",
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32",
+            "u8",
+            "i8",
+            "bool"
+          ],
+          "metal": "metal::select(b, a, cond)"
+        },
+        "cast": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {
+            "to": "type"
+          },
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32",
+            "u8",
+            "i8",
+            "bool"
+          ],
+          "metal": "static_cast<T>(x)"
+        },
+        "fma": {
+          "inputs": [
+            "a",
+            "b",
+            "c"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "bf16"
+          ],
+          "metal": "metal::fma(a, b, c)"
+        }
+      },
+      "reductions": {
+        "reduce_sum": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {
+            "axis": "int",
+            "acc_dtype": "f32"
+          },
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32"
+          ],
+          "metal": "loop+simd_sum+tg_reduce"
+        },
+        "reduce_max": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {
+            "axis": "int"
+          },
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32"
+          ],
+          "metal": "loop+simd_max+tg_reduce"
+        },
+        "reduce_min": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {
+            "axis": "int"
+          },
+          "types": [
+            "f32",
+            "f16",
+            "bf16",
+            "i32",
+            "u32"
+          ],
+          "metal": "loop+simd_min+tg_reduce"
+        },
+        "simd_sum": {
+          "inputs": [
+            "val"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "i32",
+            "u32"
+          ],
+          "metal": "metal::simd_sum(val)"
+        },
+        "simd_max": {
+          "inputs": [
+            "val"
+          ],
+          "attrs": {},
+          "types": [
+            "f32",
+            "f16",
+            "i32",
+            "u32"
+          ],
+          "metal": "metal::simd_max(val)"
+        },
+        "threadgroup_reduce": {
+          "inputs": [
+            "val",
+            "scratch"
+          ],
+          "attrs": {
+            "op": [
+              "sum",
+              "max",
+              "min"
+            ]
+          },
+          "types": [
+            "f32",
+            "f16",
+            "i32",
+            "u32"
+          ],
+          "metal": "simd_reduce + tg_barrier + lane0_simd_reduce"
+        }
+      },
+      "threadgroup_memory": {
+        "tg_alloc": {
+          "inputs": [],
+          "attrs": {
+            "dtype": "type",
+            "count": "int",
+            "align": 16
+          },
+          "metal": "threadgroup T name[count]"
+        },
+        "tg_load": {
+          "inputs": [
+            "tg_buf",
+            "idx"
+          ],
+          "attrs": {
+            "vec_width": [
+              1,
+              2,
+              4
+            ]
+          },
+          "metal": "tg_buf[idx]"
+        },
+        "tg_store": {
+          "inputs": [
+            "tg_buf",
+            "idx",
+            "val"
+          ],
+          "attrs": {
+            "vec_width": [
+              1,
+              2,
+              4
+            ]
+          },
+          "metal": "tg_buf[idx] = val"
+        },
+        "tg_barrier": {
+          "inputs": [],
+          "attrs": {
+            "scope": [
+              "mem_threadgroup",
+              "mem_device",
+              "mem_none"
+            ]
+          },
+          "metal": "threadgroup_barrier(metal::mem_flags::mem_threadgroup)"
+        }
+      },
+      "tiles": {
+        "tile_load": {
+          "inputs": [
+            "buf",
+            "row",
+            "col"
+          ],
+          "attrs": {
+            "rows": "int",
+            "cols": "int",
+            "stride": "expr",
+            "mask_oob": true,
+            "pad_val": 0.0
+          },
+          "metal": "bounds-checked cooperative tile load"
+        },
+        "tile_store": {
+          "inputs": [
+            "buf",
+            "row",
+            "col",
+            "tile"
+          ],
+          "attrs": {
+            "rows": "int",
+            "cols": "int",
+            "stride": "expr",
+            "mask_oob": true
+          },
+          "metal": "bounds-checked cooperative tile store"
+        },
+        "tile_view": {
+          "inputs": [
+            "buf",
+            "offset"
+          ],
+          "attrs": {
+            "shape": "int[]",
+            "strides": "int[]"
+          },
+          "metal": "typed pointer + stride descriptor"
+        },
+        "tile_zeros": {
+          "inputs": [],
+          "attrs": {
+            "rows": "int",
+            "cols": "int",
+            "dtype": "type"
+          },
+          "metal": "zero-initialized tile register/tg array"
+        }
+      },
+      "softmax": {
+        "online_softmax_update": {
+          "inputs": [
+            "m_prev",
+            "l_prev",
+            "acc_prev",
+            "scores",
+            "v_tile"
+          ],
+          "attrs": {
+            "scale": "f32"
+          },
+          "metal": "m_new=max(m_prev,tile_max); alpha=exp(m_prev-m_new); p=exp(scores-m_new); l_new=alpha*l_prev+sum(p); acc=alpha*acc_prev+p@v"
+        },
+        "online_softmax_finalize": {
+          "inputs": [
+            "acc",
+            "l"
+          ],
+          "attrs": {
+            "eps": 0.0
+          },
+          "metal": "acc / l"
+        },
+        "softmax": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {
+            "axis": -1,
+            "acc_dtype": "f32",
+            "causal_mask": false
+          },
+          "metal": "two-pass max-subtracted exp + normalize in fp32"
+        }
+      },
+      "gemm": {
+        "simdgroup_load": {
+          "inputs": [
+            "ptr",
+            "ld"
+          ],
+          "attrs": {
+            "rows": 8,
+            "cols": 8,
+            "transpose": false,
+            "dtype": [
+              "f32",
+              "f16",
+              "bf16"
+            ]
+          },
+          "metal": "metal::simdgroup_load(mat, ptr, ld, ulong2(0), transpose)"
+        },
+        "simdgroup_store": {
+          "inputs": [
+            "mat",
+            "ptr",
+            "ld"
+          ],
+          "attrs": {
+            "rows": 8,
+            "cols": 8,
+            "transpose": false,
+            "dtype": [
+              "f32",
+              "f16",
+              "bf16"
+            ]
+          },
+          "metal": "metal::simdgroup_store(mat, ptr, ld, ulong2(0), transpose)"
+        },
+        "simdgroup_mma": {
+          "inputs": [
+            "a",
+            "b",
+            "c"
+          ],
+          "attrs": {
+            "m": 8,
+            "n": 8,
+            "k": 8,
+            "acc_dtype": "f32"
+          },
+          "metal": "metal::simdgroup_multiply_accumulate(c, a, b, c)"
+        },
+        "gemm_tile": {
+          "inputs": [
+            "a_tile",
+            "b_tile",
+            "c_tile"
+          ],
+          "attrs": {
+            "bm": "int",
+            "bn": "int",
+            "bk": "int",
+            "acc_dtype": "f32"
+          },
+          "metal": "blocked simdgroup 8x8 MMA inner loop"
+        }
+      },
+      "int_bitwise": {
+        "bit_and": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "a & b"
+        },
+        "bit_or": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "a | b"
+        },
+        "bit_xor": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "a ^ b"
+        },
+        "shl": {
+          "inputs": [
+            "a",
+            "shift"
+          ],
+          "attrs": {},
+          "types": [
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "a << shift"
+        },
+        "shr_u": {
+          "inputs": [
+            "a",
+            "shift"
+          ],
+          "attrs": {},
+          "types": [
+            "u32",
+            "u8"
+          ],
+          "metal": "a >> shift"
+        },
+        "shr_s": {
+          "inputs": [
+            "a",
+            "shift"
+          ],
+          "attrs": {},
+          "types": [
+            "i32",
+            "i8"
+          ],
+          "metal": "a >> shift"
+        },
+        "popcount": {
+          "inputs": [
+            "x"
+          ],
+          "attrs": {},
+          "types": [
+            "i32",
+            "u32",
+            "u8",
+            "i8"
+          ],
+          "metal": "metal::popcount(x)"
+        },
+        "int_div": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "i32",
+            "u32"
+          ],
+          "metal": "a / b"
+        },
+        "int_rem": {
+          "inputs": [
+            "a",
+            "b"
+          ],
+          "attrs": {},
+          "types": [
+            "i32",
+            "u32"
+          ],
+          "metal": "a % b"
+        }
+      },
+      "packed_loads": {
+        "packed_load_u4": {
+          "inputs": [
+            "packed_buf",
+            "word_idx"
+          ],
+          "attrs": {
+            "elems_per_word": 8,
+            "word_dtype": "u32"
+          },
+          "metal": "device uint32_t word load containing 8x4-bit unsigned nibbles"
+        },
+        "packed_load_u8": {
+          "inputs": [
+            "packed_buf",
+            "word_idx"
+          ],
+          "attrs": {
+            "elems_per_word": 4,
+            "word_dtype": "u32"
+          },
+          "metal": "device uint32_t word load containing 4x8-bit unsigned bytes"
+        },
+        "unpack_bits": {
+          "inputs": [
+            "word",
+            "lane"
+          ],
+          "attrs": {
+            "bits": [
+              2,
+              3,
+              4,
+              8
+            ],
+            "signed": false
+          },
+          "metal": "(word >> (lane * bits)) & ((1u << bits) - 1u)"
+        },
+        "dequant_affine": {
+          "inputs": [
+            "q_val",
+            "scale",
+            "bias"
+          ],
+          "attrs": {
+            "out_dtype": [
+              "f32",
+              "f16",
+              "bf16"
+            ]
+          },
+          "metal": "metal::fma(static_cast<float>(q_val), static_cast<float>(scale), static_cast<float>(bias))"
+        }
+      },
+      "group_scales_biases": {
+        "group_scale_load": {
+          "inputs": [
+            "scales",
+            "row",
+            "group_idx"
+          ],
+          "attrs": {
+            "group_size": [
+              32,
+              64,
+              128
+            ]
+          },
+          "metal": "scales[row * num_groups + group_idx]"
+        },
+        "group_bias_load": {
+          "inputs": [
+            "biases",
+            "row",
+            "group_idx"
+          ],
+          "attrs": {
+            "group_size": [
+              32,
+              64,
+              128
+            ]
+          },
+          "metal": "biases[row * num_groups + group_idx]"
+        },
+        "apply_group_affine": {
+          "inputs": [
+            "q_vec",
+            "scale",
+            "bias"
+          ],
+          "attrs": {
+            "out_dtype": [
+              "f32",
+              "f16",
+              "bf16"
+            ]
+          },
+          "metal": "q_vec * scale + bias"
+        }
+      },
+      "moe_gather_routing": {
+        "topk_route": {
+          "inputs": [
+            "logits"
+          ],
+          "attrs": {
+            "k": "int",
+            "normalize": true
+          },
+          "metal": "per-token top-k expert indices and softmax/renormalized weights"
+        },
+        "moe_gather": {
+          "inputs": [
+            "x",
+            "token_indices"
+          ],
+          "attrs": {
+            "bounds_check": true
+          },
+          "metal": "gather token hidden rows for routed expert slots"
+        },
+        "moe_scatter_add": {
+          "inputs": [
+            "dst",
+            "token_indices",
+            "expert_out",
+            "route_weight"
+          ],
+          "attrs": {
+            "atomic": false
+          },
+          "metal": "weighted combine across top-k slots into token output row"
+        },
+        "index_select": {
+          "inputs": [
+            "src",
+            "indices"
+          ],
+          "attrs": {
+            "axis": 0
+          },
+          "metal": "src[indices[i], ...]"
+        }
+      }
+    }
+  },
+  "cli_schema": {
+    "compile_diagnostics": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://kernel-lang.local/contract/v0.1/compile_diagnostics.json",
+      "type": "object",
+      "required": [
+        "contract_version",
+        "ok",
+        "diagnostics"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "0.1"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "target": {
+          "enum": [
+            "mlx_metal_kernel",
+            "ggml_metal_shim"
+          ]
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "severity",
+              "code",
+              "message",
+              "span",
+              "fix_hints"
+            ],
+            "properties": {
+              "severity": {
+                "enum": [
+                  "error",
+                  "warning",
+                  "note"
+                ]
+              },
+              "code": {
+                "type": "string",
+                "pattern": "^KL[EWN][0-9]{4}$"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "span": {
+                "type": "object",
+                "required": [
+                  "file",
+                  "line",
+                  "col",
+                  "end_line",
+                  "end_col"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "col": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "end_line": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "end_col": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              "fix_hints": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "summary"
+                      ],
+                      "properties": {
+                        "summary": {
+                          "type": "string"
+                        },
+                        "replacement": {
+                          "type": "string"
+                        },
+                        "span": {
+                          "type": "object",
+                          "required": [
+                            "file",
+                            "line",
+                            "col",
+                            "end_line",
+                            "end_col"
+                          ],
+                          "properties": {
+                            "file": {
+                              "type": "string"
+                            },
+                            "line": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "col": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "end_line": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "end_col": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "benchmark_result": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://kernel-lang.local/contract/v0.1/benchmark_result.json",
+      "type": "object",
+      "required": [
+        "contract_version",
+        "git_commit",
+        "versions",
+        "machine",
+        "thermal_report",
+        "config",
+        "arms",
+        "stats",
+        "pass",
+        "pass_criteria",
+        "memory_report"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": "0.2"
+        },
+        "git_commit": {
+          "type": "string",
+          "minLength": 7
+        },
+        "versions": {
+          "type": "object",
+          "required": [
+            "python",
+            "mlx",
+            "numpy",
+            "swift",
+            "os",
+            "os_build"
+          ],
+          "properties": {
+            "python": {
+              "type": "string"
+            },
+            "mlx": {
+              "type": "string"
+            },
+            "numpy": {
+              "type": "string"
+            },
+            "swift": {
+              "type": "string"
+            },
+            "os": {
+              "type": "string"
+            },
+            "os_build": {
+              "type": "string"
+            }
+          }
+        },
+        "machine": {
+          "type": "object",
+          "required": [
+            "model_name",
+            "model_identifier",
+            "chip",
+            "gpu_cores",
+            "memory_gb"
+          ],
+          "properties": {
+            "model_name": {
+              "type": "string"
+            },
+            "model_identifier": {
+              "type": "string"
+            },
+            "chip": {
+              "type": "string"
+            },
+            "gpu_cores": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "apple_gpu_family": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "memory_gb": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "thermal_report": {
+          "type": "object",
+          "required": [
+            "method",
+            "powermetrics_available",
+            "gpu_freq_gating",
+            "disclosure",
+            "max_observed_state",
+            "discarded_throttled_runs"
+          ],
+          "properties": {
+            "method": {
+              "const": "ProcessInfo.thermalState"
+            },
+            "powermetrics_available": {
+              "const": false
+            },
+            "gpu_freq_gating": {
+              "const": "unavailable_no_sudo"
+            },
+            "disclosure": {
+              "type": "string",
+              "description": "Explicit note: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics unavailable due to no passwordless sudo."
+            },
+            "pre_run_state": {
+              "enum": [
+                "nominal",
+                "fair",
+                "serious",
+                "critical"
+              ]
+            },
+            "post_run_state": {
+              "enum": [
+                "nominal",
+                "fair",
+                "serious",
+                "critical"
+              ]
+            },
+            "max_observed_state": {
+              "enum": [
+                "nominal",
+                "fair",
+                "serious",
+                "critical"
+              ]
+            },
+            "discarded_throttled_runs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "trial_index",
+                  "thermal_state",
+                  "thermal_state_before",
+                  "thermal_state_after",
+                  "timestamp_utc"
+                ],
+                "properties": {
+                  "trial_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "arm": {
+                    "enum": [
+                      "arm_a",
+                      "arm_b",
+                      "abba_trial"
+                    ]
+                  },
+                  "thermal_state": {
+                    "enum": [
+                      "fair",
+                      "serious",
+                      "critical"
+                    ]
+                  },
+                  "thermal_state_before": {
+                    "enum": [
+                      "nominal",
+                      "fair",
+                      "serious",
+                      "critical"
+                    ]
+                  },
+                  "thermal_state_after": {
+                    "enum": [
+                      "nominal",
+                      "fair",
+                      "serious",
+                      "critical"
+                    ]
+                  },
+                  "timestamp_utc": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "config": {
+          "type": "object",
+          "required": [
+            "warmup_iters",
+            "trials",
+            "inner_iters",
+            "interleaving",
+            "max_allowed_thermal_state"
+          ],
+          "properties": {
+            "warmup_iters": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "trials": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "inner_iters": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "interleaving": {
+              "const": "ABBA"
+            },
+            "max_allowed_thermal_state": {
+              "enum": [
+                "nominal",
+                "fair"
+              ]
+            },
+            "swap_growth_threshold_mb": {
+              "type": "number",
+              "minimum": 0
+            },
+            "discard_on_critical_memory_pressure": {
+              "type": "boolean"
+            },
+            "max_swap_retries": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "arms": {
+          "type": "object",
+          "required": [
+            "arm_a",
+            "arm_b"
+          ],
+          "properties": {
+            "arm_a": {
+              "$ref": "#/$defs/arm_record"
+            },
+            "arm_b": {
+              "$ref": "#/$defs/arm_record"
+            }
+          }
+        },
+        "stats": {
+          "type": "object",
+          "required": [
+            "arm_a",
+            "arm_b",
+            "paired_diff"
+          ],
+          "properties": {
+            "arm_a": {
+              "$ref": "#/$defs/stat_summary"
+            },
+            "arm_b": {
+              "$ref": "#/$defs/stat_summary"
+            },
+            "paired_diff": {
+              "$ref": "#/$defs/stat_summary"
+            }
+          }
+        },
+        "pass": {
+          "type": "boolean"
+        },
+        "pass_criteria": {
+          "type": "object",
+          "required": [
+            "correctness_passed",
+            "min_valid_trials",
+            "max_allowed_thermal_state"
+          ],
+          "properties": {
+            "correctness_passed": {
+              "type": "boolean"
+            },
+            "min_valid_trials": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_allowed_thermal_state": {
+              "enum": [
+                "nominal",
+                "fair"
+              ]
+            },
+            "target_pct_diff_threshold": {
+              "type": "number"
+            },
+            "notes": {
+              "type": "string"
+            }
+          }
+        },
+        "memory_report": {
+          "type": "object",
+          "required": [
+            "method",
+            "memory_pressure_free_pct_before",
+            "memory_pressure_free_pct_after",
+            "memory_pressure_level_before",
+            "memory_pressure_level_after",
+            "swap_total_mb_before",
+            "swap_used_mb_before",
+            "swap_free_mb_before",
+            "swap_total_mb_after",
+            "swap_used_mb_after",
+            "swap_free_mb_after",
+            "swap_delta_mb",
+            "swap_growth_threshold_mb",
+            "discard_on_critical_memory_pressure",
+            "discarded_swap_runs",
+            "heavy_processes"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "memory_pressure_free_pct_before": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "memory_pressure_free_pct_after": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "memory_pressure_level_before": {
+              "enum": [
+                "normal",
+                "warn",
+                "critical",
+                "unknown"
+              ]
+            },
+            "memory_pressure_level_after": {
+              "enum": [
+                "normal",
+                "warn",
+                "critical",
+                "unknown"
+              ]
+            },
+            "swap_total_mb_before": {
+              "type": "number",
+              "minimum": 0
+            },
+            "swap_used_mb_before": {
+              "type": "number",
+              "minimum": 0
+            },
+            "swap_free_mb_before": {
+              "type": "number",
+              "minimum": 0
+            },
+            "swap_total_mb_after": {
+              "type": "number",
+              "minimum": 0
+            },
+            "swap_used_mb_after": {
+              "type": "number",
+              "minimum": 0
+            },
+            "swap_free_mb_after": {
+              "type": "number",
+              "minimum": 0
+            },
+            "swap_delta_mb": {
+              "type": "number"
+            },
+            "swap_growth_threshold_mb": {
+              "type": "number",
+              "minimum": 0
+            },
+            "discard_on_critical_memory_pressure": {
+              "type": "boolean"
+            },
+            "discarded_swap_runs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "trial_index",
+                  "arm",
+                  "swap_used_mb_before",
+                  "swap_used_mb_after",
+                  "swap_delta_mb",
+                  "memory_pressure_free_pct_before",
+                  "memory_pressure_free_pct_after",
+                  "timestamp_utc"
+                ],
+                "properties": {
+                  "trial_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "arm": {
+                    "enum": [
+                      "arm_a",
+                      "arm_b",
+                      "abba_trial"
+                    ]
+                  },
+                  "swap_used_mb_before": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "swap_used_mb_after": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "swap_delta_mb": {
+                    "type": "number"
+                  },
+                  "swap_growth_threshold_mb": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "memory_pressure_free_pct_before": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "memory_pressure_free_pct_after": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "memory_pressure_level_before": {
+                    "enum": [
+                      "normal",
+                      "warn",
+                      "critical",
+                      "unknown"
+                    ]
+                  },
+                  "memory_pressure_level_after": {
+                    "enum": [
+                      "normal",
+                      "warn",
+                      "critical",
+                      "unknown"
+                    ]
+                  },
+                  "timestamp_utc": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "heavy_processes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "pid",
+                  "rss_mb",
+                  "comm"
+                ],
+                "properties": {
+                  "pid": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rss_mb": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "comm": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "$defs": {
+        "arm_record": {
+          "type": "object",
+          "required": [
+            "name",
+            "backend",
+            "raw_trial_ms"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "backend": {
+              "type": "string"
+            },
+            "kernel_id": {
+              "type": "string"
+            },
+            "shape": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "dtype": {
+              "type": "string"
+            },
+            "raw_trial_ms": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "stat_summary": {
+          "type": "object",
+          "required": [
+            "median",
+            "mean",
+            "stddev",
+            "ci_95_low",
+            "ci_95_high",
+            "pct_diff",
+            "ci_method"
+          ],
+          "properties": {
+            "median": {
+              "type": "number"
+            },
+            "mean": {
+              "type": "number"
+            },
+            "stddev": {
+              "type": "number",
+              "minimum": 0
+            },
+            "ci_95_low": {
+              "type": "number"
+            },
+            "ci_95_high": {
+              "type": "number"
+            },
+            "pct_diff": {
+              "type": "number"
+            },
+            "ci_method": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
+  "codegen_abi": {
+    "frozen_target": "mlx_metal_kernel",
+    "freeze_decision_note": "Frozen to mlx_metal_kernel (mx.fast.metal_kernel body-only MSL) after M0 Qwen3.5-9B profiling on Apple M1 Pro (see results/m0/target.md and results/m0/target_profile.json): mlx-lm already leads llama.cpp Metal on decode (29.21 vs 18.73 tok/s at 1k; 25.77 vs 16.85 tok/s median at 8k) while trailing on prefill by 1.51x at 1k (157.27 vs 237.37 tok/s) and 1.36x median at 8k (142.90 vs 194.91 tok/s), with 4-bit affine quantized_matmul accounting for 94.12% (1k) / 90.93% (8k) of MLX prefill time at only 49.46-52.03% MFU. ggml_metal_shim remains documented as a non-frozen secondary reference target.",
+    "targets": {
+      "mlx_metal_kernel": {
+        "description": "Body-only MSL template lowered directly into mlx.core.fast.metal_kernel.",
+        "api": "mx.fast.metal_kernel",
+        "source_mode": "body_only",
+        "required_fields": [
+          "name",
+          "input_names",
+          "output_names",
+          "source",
+          "header",
+          "template",
+          "grid",
+          "threadgroup",
+          "output_shapes",
+          "output_dtypes"
+        ],
+        "implicit_bindings": {
+          "inputs": "device const T* <input_name> (plus <input_name>_shape, <input_name>_strides, <input_name>_ndim when non-contiguous)",
+          "outputs": "device T* <output_name>",
+          "builtins": [
+            "thread_position_in_grid",
+            "threadgroup_position_in_grid",
+            "thread_position_in_threadgroup",
+            "threads_per_threadgroup",
+            "threadgroups_per_grid",
+            "thread_index_in_simdgroup",
+            "simdgroup_index_in_threadgroup"
+          ]
+        },
+        "template_spec": {
+          "header_example": "#include <metal_stdlib>\nusing namespace metal;",
+          "body_example": "uint idx = thread_position_in_grid.x; if (idx < N) { out[idx] = a[idx] + b[idx]; }",
+          "template_arg_format": "[[\"T\", \"mx.float16\"]]",
+          "grid_units": "threads",
+          "ensure_row_contiguous": true
+        }
+      },
+      "ggml_metal_shim": {
+        "description": "Full standalone Metal kernel signature plus C/MSL shared host args struct shim for ggml-metal pipeline dispatch.",
+        "api": "ggml_metal_pipeline_shim",
+        "source_mode": "full_metal_kernel",
+        "required_fields": [
+          "kernel_name",
+          "args_struct_name",
+          "args_struct_c_decl",
+          "metal_source",
+          "buffer_bindings",
+          "grid_threadgroups",
+          "threadgroup_size",
+          "threadgroup_memory_bytes"
+        ],
+        "signature_template": "kernel void kl_<name>(\n  constant kl_<name>_args& args [[buffer(0)]],\n  device const T0* in0 [[buffer(1)]],\n  device T_out* out0 [[buffer(2)]],\n  uint3 tg_pos [[threadgroup_position_in_grid]],\n  uint3 tid [[thread_position_in_threadgroup]],\n  uint3 gid [[thread_position_in_grid]],\n  uint simd_lane [[thread_index_in_simdgroup]],\n  uint simd_gid [[simdgroup_index_in_threadgroup]]\n)",
+        "args_struct_abi": {
+          "alignment_bytes": 16,
+          "buffer_index": 0,
+          "c_msl_shared_header": true,
+          "example": "struct alignas(16) kl_vec_add_args { uint32_t n; uint32_t _pad[3]; };"
+        },
+        "host_dispatch_contract": {
+          "grid_units": "threadgroups",
+          "metal_encoder_call": "dispatchThreadgroups:threadsPerThreadgroup:",
+          "pipeline_cache_key": "kl_<name>_<dtype_sig>"
+        }
+      }
+    },
+    "frozen_target_evidence": "results/m0/target.md",
+    "frozen_target_profile_json": "results/m0/target_profile.json",
+    "frozen_target_op": "quantized_matmul_4bit_affine_prefill_gemm"
+  },
+  "correctness": {
+    "allclose_formula": "abs(actual - expected) <= atol + rtol * abs(expected) && isfinite(actual) == isfinite(expected)",
+    "tolerances": {
+      "fp32": {
+        "rtol": 1e-05,
+        "atol": 1e-05,
+        "ir_type": "f32",
+        "alias_of": null
+      },
+      "f32": {
+        "rtol": 1e-05,
+        "atol": 1e-05,
+        "ir_type": "f32",
+        "alias_of": "fp32"
+      },
+      "fp16": {
+        "rtol": 0.01,
+        "atol": 0.01,
+        "ir_type": "f16",
+        "alias_of": null
+      },
+      "f16": {
+        "rtol": 0.01,
+        "atol": 0.01,
+        "ir_type": "f16",
+        "alias_of": "fp16"
+      },
+      "bf16": {
+        "rtol": 0.02,
+        "atol": 0.02,
+        "ir_type": "bf16",
+        "alias_of": null
+      }
+    },
+    "reduction_gemm_scaling_note": "All fp16/bf16 reductions, norms, softmax, and GEMM kernels MUST accumulate in fp32. Base tolerances above apply directly for elementwise and K <= 256; for large reductions/GEMM with K > 256 in fp16/bf16, effective atol may scale by sqrt(K / 256.0) only when explicitly cited in the task spec, never relaxing rtol.",
+    "test_shapes": {
+      "1d": [
+        [
+          1
+        ],
+        [
+          7
+        ],
+        [
+          15
+        ],
+        [
+          31
+        ],
+        [
+          33
+        ],
+        [
+          127
+        ],
+        [
+          255
+        ],
+        [
+          1000
+        ],
+        [
+          1024
+        ],
+        [
+          4096
+        ]
+      ],
+      "2d": [
+        [
+          1,
+          13
+        ],
+        [
+          7,
+          31
+        ],
+        [
+          17,
+          257
+        ],
+        [
+          63,
+          129
+        ],
+        [
+          512,
+          4096
+        ],
+        [
+          1024,
+          4096
+        ],
+        [
+          2048,
+          4096
+        ]
+      ],
+      "3d": [
+        [
+          1,
+          7,
+          31
+        ],
+        [
+          2,
+          17,
+          257
+        ],
+        [
+          4,
+          128,
+          1024
+        ]
+      ],
+      "gemm_mnk": [
+        [
+          1,
+          1,
+          1
+        ],
+        [
+          7,
+          13,
+          31
+        ],
+        [
+          33,
+          65,
+          127
+        ],
+        [
+          256,
+          256,
+          256
+        ],
+        [
+          1024,
+          1024,
+          1024
+        ],
+        [
+          1,
+          4096,
+          4096
+        ]
+      ]
+    }
+  }
+}

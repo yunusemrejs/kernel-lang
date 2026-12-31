@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-CONTRACT_VERSION = "0.1"
+CONTRACT_VERSION = "0.2"
 _CONTRACT_PATH = Path(__file__).resolve().parent.parent / "lang" / "contract" / f"v{CONTRACT_VERSION}.json"
 
 
 def load_and_validate_contract(path: Path | None = None) -> dict:
-    """Load lang/contract/v0.1.json and assert version matches CONTRACT_VERSION."""
+    """Load lang/contract/v0.2.json and assert version matches CONTRACT_VERSION."""
     target = path if path is not None else _CONTRACT_PATH
     with target.open("r", encoding="utf-8") as fh:
         data = json.load(fh)

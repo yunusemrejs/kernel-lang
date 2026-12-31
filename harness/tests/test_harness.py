@@ -10,6 +10,7 @@ import stat
 import subprocess
 import pytest
 
+import harness
 import harness.memory as memory_mod
 
 from harness.bench import (
@@ -25,11 +26,13 @@ from harness.contract import (
     validate_memory_report,
 )
 from harness.memory import (
+    DEFAULT_SWAP_GROWTH_THRESHOLD_MB,
     MEMORY_METHOD,
     MEMORY_PRESSURE_LEVELS,
     MEMORY_PRESSURE_SOURCES,
     MemorySnapshot,
     classify_memory_pressure,
+    is_critical_memory_pressure,
     parse_heavy_processes_output,
     parse_memory_pressure_output,
     parse_swapusage_output,
@@ -478,17 +481,18 @@ def test_evaluator_fn_and_live_probe_end_to_end() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 4. Contract v0.1 validation & negative boundary tests
+# 4. Contract v0.2 validation & negative boundary tests
 # ---------------------------------------------------------------------------
 
 
 def test_contract_validation_and_negative_mutations(tmp_path: Path) -> None:
     contract = load_and_validate_contract()
-    assert contract["version"] == CONTRACT_VERSION
+    assert contract["version"] == CONTRACT_VERSION == "0.2"
+    assert contract["codegen_abi"]["frozen_target"] == "mlx_metal_kernel"
 
     # Wrong version in contract file
     bad_contract_file = tmp_path / "bad_contract.json"
-    bad_contract_file.write_text(json.dumps({"version": "0.2"}), encoding="utf-8")
+    bad_contract_file.write_text(json.dumps({"version": "9.9"}), encoding="utf-8")
     with pytest.raises(ValueError, match="Contract version mismatch"):
         load_and_validate_contract(bad_contract_file)
 
@@ -508,7 +512,8 @@ def test_contract_validation_and_negative_mutations(tmp_path: Path) -> None:
 
     # Mutations that MUST all fail validation
     mutations = [
-        lambda r: r.__setitem__("contract_version", "0.2"),
+        lambda r: r.__setitem__("contract_version", "0.1"),
+        lambda r: r.pop("memory_report"),
         lambda r: r.__setitem__("git_commit", "short"),
         lambda r: r["thermal_report"].__setitem__("method", "powermetrics"),
         lambda r: r["thermal_report"].__setitem__("powermetrics_available", True),
@@ -676,9 +681,27 @@ def test_parse_swapusage_units_and_negative_boundaries() -> None:
     t2, u2, f2 = parse_swapusage_output("total = 1.00T  used = 0.00m  free = 1.00t")
     assert math.isclose(t2, 1048576.0) and u2 == 0.0 and math.isclose(f2, 1048576.0)
 
-    assert swap_grew(_mem(swap_used_mb=100.0), _mem(swap_used_mb=100.5)) is True
+    assert DEFAULT_SWAP_GROWTH_THRESHOLD_MB == 64.0
+    assert harness.DEFAULT_SWAP_GROWTH_THRESHOLD_MB == 64.0
+    assert harness.is_critical_memory_pressure is is_critical_memory_pressure
+
+    # Default threshold (64.0 MB) tolerates small OS fluctuations, discards > 64.0 MB
+    assert swap_grew(_mem(swap_used_mb=100.0), _mem(swap_used_mb=112.5)) is False
+    assert swap_grew(_mem(swap_used_mb=100.0), _mem(swap_used_mb=164.0)) is False
+    assert swap_grew(_mem(swap_used_mb=100.0), _mem(swap_used_mb=164.01)) is True
     assert swap_grew(_mem(swap_used_mb=100.0), _mem(swap_used_mb=100.0)) is False
     assert swap_grew(_mem(swap_used_mb=100.0), _mem(swap_used_mb=99.0)) is False
+
+    # Custom threshold_mb=0.0 discards any positive growth
+    assert swap_grew(_mem(swap_used_mb=100.0), _mem(swap_used_mb=100.5), threshold_mb=0.0) is True
+    assert swap_grew(_mem(swap_used_mb=100.0), _mem(swap_used_mb=100.0), threshold_mb=0.0) is False
+
+    # is_critical_memory_pressure
+    assert is_critical_memory_pressure(_mem(free_pct=14.99)) is True
+    assert is_critical_memory_pressure(_mem(free_pct=0.0)) is True
+    assert is_critical_memory_pressure(_mem(free_pct=15.0)) is False
+    assert is_critical_memory_pressure(_mem(free_pct=50.0)) is False
+    assert is_critical_memory_pressure(_mem(free_pct=None)) is False
 
     for bad in (
         "",
@@ -689,26 +712,82 @@ def test_parse_swapusage_units_and_negative_boundaries() -> None:
     ):
         with pytest.raises(ValueError):
             parse_swapusage_output(bad)
+    for bad_thr in (-1.0, -0.001, float("nan"), float("inf"), float("-inf"), True, "64"):
+        with pytest.raises(ValueError):
+            swap_grew(_mem(), _mem(), threshold_mb=bad_thr)  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         swap_grew("not_a_snapshot", _mem())  # type: ignore[arg-type]
+    with pytest.raises(TypeError):
+        is_critical_memory_pressure("not_a_snapshot")  # type: ignore[arg-type]
+
+
+def test_swap_threshold_accepts_small_fluctuations_and_records_per_trial_raw_fields() -> None:
+    # Small OS background swap fluctuations (<= 64 MB: +12.5 MB and exact +64.0 MB boundary)
+    # must be ACCEPTED and raw swap/pressure recorded in every abba_trials entry.
+    mem_seq = iter([
+        _mem(52.0, 1000.0, ts="2026-01-01T00:00:00Z"),
+        _mem(48.0, 1000.0, ts="2026-01-01T00:00:01Z"), _mem(45.5, 1012.5, ts="2026-01-01T00:00:02Z"),
+        _mem(35.0, 1012.5, ts="2026-01-01T00:00:03Z"), _mem(22.0, 1076.5, ts="2026-01-01T00:00:04Z"),
+        _mem(40.0, 1076.5, ts="2026-01-01T00:00:05Z"),
+    ])
+    res = run_abba_benchmark(
+        lambda: None, lambda: None,
+        arm_a_meta=_arm_meta("baseline"), arm_b_meta=_arm_meta("candidate"),
+        warmup_iters=1, trials=2, inner_iters=1,
+        probe_fn=lambda: _reading("nominal"),
+        memory_probe_fn=lambda: next(mem_seq),
+        heavy_processes_fn=_heavy_procs,
+    )
+    assert res["pass"] is True
+    assert res["memory_report"]["discarded_swap_runs"] == []
+    assert res["memory_report"]["swap_growth_threshold_mb"] == 64.0
+    assert res["memory_report"]["discard_on_critical_memory_pressure"] is True
+    assert res["config"]["swap_growth_threshold_mb"] == 64.0
+    assert res["config"]["discard_on_critical_memory_pressure"] is True
+    assert len(res["abba_trials"]) == 2
+
+    t0, t1 = res["abba_trials"]
+    assert t0["swap_used_mb_before"] == 1000.0
+    assert t0["swap_used_mb_after"] == 1012.5
+    assert t0["swap_delta_mb"] == 12.5
+    assert t0["memory_pressure_free_pct_before"] == 48.0
+    assert t0["memory_pressure_free_pct_after"] == 45.5
+    assert t0["memory_pressure_level_before"] == "normal"
+    assert t0["memory_pressure_level_after"] == "normal"
+
+    assert t1["swap_used_mb_before"] == 1012.5
+    assert t1["swap_used_mb_after"] == 1076.5
+    assert t1["swap_delta_mb"] == 64.0
+    assert t1["memory_pressure_free_pct_before"] == 35.0
+    assert t1["memory_pressure_free_pct_after"] == 22.0
+    assert t1["memory_pressure_level_before"] == "normal"
+    assert t1["memory_pressure_level_after"] == "warn"
+    validate_benchmark_result(res)
 
 
 def test_swap_growth_discard_and_recovery() -> None:
-    # pre_run -> trial0 attempt1 (swap +64.5) -> trial0 attempt2 (thermal serious + swap +15.5) ->
-    # trial0 attempt3 (clean) -> trial1 (swap shrank, clean) -> post_run
+    # pre_run ->
+    # trial0 attempt1: swap +80.0 (> 64 MB, normal pressure) -> discard swap_growth_exceeded_threshold
+    # trial0 attempt2: critical pressure (14.0%, 0 MB swap growth) -> discard critical_memory_pressure
+    # trial0 attempt3: pre-trial critical (12.0%) + swap +70.0 + thermal serious -> discard both
+    # trial0 attempt4: clean (+5.0 MB, normal) -> accept
+    # trial1 attempt1: clean (swap shrank -5.0 MB, normal) -> accept
+    # post_run
     mem_seq = iter([
         _mem(55.0, 1000.0, ts="2026-01-01T00:00:00Z"),
-        _mem(40.0, 1000.0, ts="2026-01-01T00:00:01Z"), _mem(22.0, 1064.5, ts="2026-01-01T00:00:02Z"),
-        _mem(25.0, 1064.5, ts="2026-01-01T00:00:03Z"), _mem(14.0, 1080.0, ts="2026-01-01T00:00:04Z"),
-        _mem(45.0, 1080.0, ts="2026-01-01T00:00:05Z"), _mem(45.0, 1080.0, ts="2026-01-01T00:00:06Z"),
-        _mem(48.0, 1080.0, ts="2026-01-01T00:00:07Z"), _mem(50.0, 1075.0, ts="2026-01-01T00:00:08Z"),
-        _mem(50.0, 1075.0, ts="2026-01-01T00:00:09Z"),
+        _mem(40.0, 1000.0, ts="2026-01-01T00:00:01Z"), _mem(32.0, 1080.0, ts="2026-01-01T00:00:02Z"),
+        _mem(25.0, 1080.0, ts="2026-01-01T00:00:03Z"), _mem(14.0, 1080.0, ts="2026-01-01T00:00:04Z"),
+        _mem(12.0, 1080.0, ts="2026-01-01T00:00:05Z"), _mem(10.0, 1150.0, ts="2026-01-01T00:00:06Z"),
+        _mem(45.0, 1150.0, ts="2026-01-01T00:00:07Z"), _mem(44.0, 1155.0, ts="2026-01-01T00:00:08Z"),
+        _mem(48.0, 1155.0, ts="2026-01-01T00:00:09Z"), _mem(50.0, 1150.0, ts="2026-01-01T00:00:10Z"),
+        _mem(50.0, 1150.0, ts="2026-01-01T00:00:11Z"),
     ])
     thermal_seq = iter([
         _reading("nominal", "2026-01-01T00:00:01Z"), _reading("nominal", "2026-01-01T00:00:02Z"),
-        _reading("nominal", "2026-01-01T00:00:03Z"), _reading("serious", "2026-01-01T00:00:04Z"),
-        _reading("nominal", "2026-01-01T00:00:05Z"), _reading("nominal", "2026-01-01T00:00:06Z"),
+        _reading("nominal", "2026-01-01T00:00:03Z"), _reading("nominal", "2026-01-01T00:00:04Z"),
+        _reading("nominal", "2026-01-01T00:00:05Z"), _reading("serious", "2026-01-01T00:00:06Z"),
         _reading("nominal", "2026-01-01T00:00:07Z"), _reading("nominal", "2026-01-01T00:00:08Z"),
+        _reading("nominal", "2026-01-01T00:00:09Z"), _reading("nominal", "2026-01-01T00:00:10Z"),
     ])
     sleeps: list[float] = []
     res = run_abba_benchmark(
@@ -719,70 +798,144 @@ def test_swap_growth_discard_and_recovery() -> None:
         heavy_processes_fn=_heavy_procs, sleep_fn=sleeps.append,
     )
     assert res["pass"] is True and len(res["arms"]["arm_a"]["raw_trial_ms"]) == 2
-    assert sleeps == [0.1, 0.1]
-    assert res["pass_criteria"]["discarded_swap_trials"] == 2
+    assert sleeps == [0.1, 0.1, 0.1]
+    assert res["pass_criteria"]["discarded_swap_trials"] == 3
     assert res["pass_criteria"]["discarded_trials"] == 1
     mem_rep = res["memory_report"]
-    assert (mem_rep["swap_used_mb_before"], mem_rep["swap_used_mb_after"], mem_rep["swap_delta_mb"]) == (1000.0, 1075.0, 75.0)
+    assert (mem_rep["swap_used_mb_before"], mem_rep["swap_used_mb_after"], mem_rep["swap_delta_mb"]) == (1000.0, 1150.0, 150.0)
     assert mem_rep["discarded_swap_runs"][0] == {
         "trial_index": 0, "arm": "abba_trial",
-        "swap_used_mb_before": 1000.0, "swap_used_mb_after": 1064.5, "swap_delta_mb": 64.5,
-        "memory_pressure_free_pct_before": 40.0, "memory_pressure_free_pct_after": 22.0,
-        "timestamp_utc": "2026-01-01T00:00:02Z", "reason": "swap_growth_detected",
+        "swap_used_mb_before": 1000.0, "swap_used_mb_after": 1080.0, "swap_delta_mb": 80.0,
+        "swap_growth_threshold_mb": 64.0,
+        "memory_pressure_free_pct_before": 40.0, "memory_pressure_free_pct_after": 32.0,
+        "memory_pressure_level_before": "normal", "memory_pressure_level_after": "normal",
+        "timestamp_utc": "2026-01-01T00:00:02Z", "reason": "swap_growth_exceeded_threshold",
     }
-    assert mem_rep["discarded_swap_runs"][1]["swap_delta_mb"] == 15.5
+    assert mem_rep["discarded_swap_runs"][1]["swap_delta_mb"] == 0.0
+    assert mem_rep["discarded_swap_runs"][1]["memory_pressure_level_after"] == "critical"
+    assert mem_rep["discarded_swap_runs"][1]["reason"] == "critical_memory_pressure"
+    assert mem_rep["discarded_swap_runs"][2]["swap_delta_mb"] == 70.0
+    assert mem_rep["discarded_swap_runs"][2]["memory_pressure_level_before"] == "critical"
+    assert mem_rep["discarded_swap_runs"][2]["reason"] == "swap_growth_and_critical_memory_pressure"
     assert len(res["thermal_report"]["discarded_throttled_runs"]) == 1
+    assert res["abba_trials"][0]["swap_delta_mb"] == 5.0
+    assert res["abba_trials"][1]["swap_delta_mb"] == -5.0
     validate_benchmark_result(res)
 
-    # stop_after_first_swap_discard=True and max_swap_retries=2 cap
-    c1, c2 = [100.0], [100.0]
-    res_stop = run_abba_benchmark(
+    # Custom swap_growth_threshold_mb=0.0 discards any positive swap growth (+1.0 MB)
+    c1 = [100.0]
+    res_zero_thr = run_abba_benchmark(
         lambda: None, lambda: None, arm_a_meta=_arm_meta("a"), arm_b_meta=_arm_meta("b"),
-        warmup_iters=1, trials=2, inner_iters=1, stop_after_first_swap_discard=True,
+        warmup_iters=1, trials=2, inner_iters=1,
+        swap_growth_threshold_mb=0.0, stop_after_first_swap_discard=True,
         probe_fn=lambda: _reading("nominal"),
-        memory_probe_fn=lambda: _mem(20.0, (c1.__setitem__(0, c1[0] + 10.0) or c1[0])),
+        memory_probe_fn=lambda: _mem(40.0, (c1.__setitem__(0, c1[0] + 1.0) or c1[0])),
         heavy_processes_fn=_heavy_procs,
     )
-    assert res_stop["pass"] is False and len(res_stop["memory_report"]["discarded_swap_runs"]) == 1
-    validate_benchmark_result(res_stop)
+    assert res_zero_thr["pass"] is False
+    assert len(res_zero_thr["memory_report"]["discarded_swap_runs"]) == 1
+    assert res_zero_thr["memory_report"]["discarded_swap_runs"][0]["swap_delta_mb"] == 1.0
+    assert res_zero_thr["memory_report"]["discarded_swap_runs"][0]["swap_growth_threshold_mb"] == 0.0
+    assert res_zero_thr["memory_report"]["discarded_swap_runs"][0]["reason"] == "swap_growth_exceeded_threshold"
+    validate_benchmark_result(res_zero_thr)
 
+    # discard_on_critical_memory_pressure=False accepts critical pressure when swap growth <= threshold
+    res_ignore_crit = run_abba_benchmark(
+        lambda: None, lambda: None, arm_a_meta=_arm_meta("a"), arm_b_meta=_arm_meta("b"),
+        warmup_iters=1, trials=1, inner_iters=1,
+        discard_on_critical_memory_pressure=False,
+        probe_fn=lambda: _reading("nominal"),
+        memory_probe_fn=lambda: _mem(10.0, 500.0),
+        heavy_processes_fn=_heavy_procs,
+    )
+    assert res_ignore_crit["pass"] is True
+    assert res_ignore_crit["memory_report"]["discarded_swap_runs"] == []
+    assert res_ignore_crit["abba_trials"][0]["memory_pressure_level_after"] == "critical"
+    validate_benchmark_result(res_ignore_crit)
+
+    # max_swap_retries=2 cap on persistent critical memory pressure (0 MB swap growth)
     res_cap = run_abba_benchmark(
         lambda: None, lambda: None, arm_a_meta=_arm_meta("a"), arm_b_meta=_arm_meta("b"),
         warmup_iters=1, trials=2, inner_iters=1, max_swap_retries=2,
         probe_fn=lambda: _reading("nominal"),
-        memory_probe_fn=lambda: _mem(10.0, (c2.__setitem__(0, c2[0] + 5.0) or c2[0])),
+        memory_probe_fn=lambda: _mem(10.0, 100.0),
         heavy_processes_fn=_heavy_procs,
     )
     assert res_cap["pass"] is False and len(res_cap["memory_report"]["discarded_swap_runs"]) == 3
+    assert all(d["reason"] == "critical_memory_pressure" for d in res_cap["memory_report"]["discarded_swap_runs"])
     validate_benchmark_result(res_cap)
+
+    # Negative boundary: invalid swap_growth_threshold_mb and discard_on_critical_memory_pressure
+    for bad_thr in (-1.0, float("nan"), float("inf"), True):
+        with pytest.raises(ValueError, match="swap_growth_threshold_mb"):
+            run_abba_benchmark(
+                lambda: None, lambda: None, arm_a_meta=_arm_meta("a"), arm_b_meta=_arm_meta("b"),
+                warmup_iters=1, trials=1, inner_iters=1,
+                swap_growth_threshold_mb=bad_thr,  # type: ignore[arg-type]
+                probe_fn=lambda: _reading("nominal"), memory_probe_fn=lambda: _mem(),
+                heavy_processes_fn=_heavy_procs,
+            )
+    with pytest.raises(ValueError, match="discard_on_critical_memory_pressure"):
+        run_abba_benchmark(
+            lambda: None, lambda: None, arm_a_meta=_arm_meta("a"), arm_b_meta=_arm_meta("b"),
+            warmup_iters=1, trials=1, inner_iters=1,
+            discard_on_critical_memory_pressure=1,  # type: ignore[arg-type]
+            probe_fn=lambda: _reading("nominal"), memory_probe_fn=lambda: _mem(),
+            heavy_processes_fn=_heavy_procs,
+        )
 
 
 def test_memory_report_contract_validation_and_negative_mutations() -> None:
     valid_mem_report = {
         "method": MEMORY_METHOD,
+        "swap_growth_threshold_mb": 64.0,
+        "discard_on_critical_memory_pressure": True,
         "memory_pressure_free_pct_before": 54.0, "memory_pressure_free_pct_after": None,
         "memory_pressure_level_before": "normal", "memory_pressure_level_after": "unknown",
         "swap_total_mb_before": 8192.0, "swap_used_mb_before": 1000.0, "swap_free_mb_before": 7192.0,
-        "swap_total_mb_after": 8192.0, "swap_used_mb_after": 1050.0, "swap_free_mb_after": 7142.0,
-        "swap_delta_mb": 50.0,
-        "discarded_swap_runs": [{
-            "trial_index": 0, "arm": "abba_trial",
-            "swap_used_mb_before": 1000.0, "swap_used_mb_after": 1050.0, "swap_delta_mb": 50.0,
-            "memory_pressure_free_pct_before": 54.0, "memory_pressure_free_pct_after": None,
-            "timestamp_utc": "2026-01-01T00:00:02Z", "reason": "swap_growth_detected",
-        }],
+        "swap_total_mb_after": 8192.0, "swap_used_mb_after": 1080.0, "swap_free_mb_after": 7112.0,
+        "swap_delta_mb": 80.0,
+        "discarded_swap_runs": [
+            {
+                "trial_index": 0, "arm": "abba_trial",
+                "swap_used_mb_before": 1000.0, "swap_used_mb_after": 1080.0, "swap_delta_mb": 80.0,
+                "swap_growth_threshold_mb": 64.0,
+                "memory_pressure_free_pct_before": 54.0, "memory_pressure_free_pct_after": None,
+                "memory_pressure_level_before": "normal", "memory_pressure_level_after": "unknown",
+                "timestamp_utc": "2026-01-01T00:00:02Z", "reason": "swap_growth_exceeded_threshold",
+            },
+            {
+                "trial_index": 1, "arm": "abba_trial",
+                "swap_used_mb_before": 1080.0, "swap_used_mb_after": 1080.0, "swap_delta_mb": 0.0,
+                "swap_growth_threshold_mb": 64.0,
+                "memory_pressure_free_pct_before": 20.0, "memory_pressure_free_pct_after": 10.0,
+                "memory_pressure_level_before": "warn", "memory_pressure_level_after": "critical",
+                "timestamp_utc": "2026-01-01T00:00:04Z", "reason": "critical_memory_pressure",
+            },
+        ],
         "heavy_processes": [{"pid": 42, "rss_mb": 128.5, "comm": "python3"}],
     }
     validate_memory_report(valid_mem_report)
     mutations = [
         lambda m: m.__setitem__("method", "wrong"),
+        lambda m: m.__setitem__("swap_growth_threshold_mb", -1.0),
+        lambda m: m.__setitem__("discard_on_critical_memory_pressure", "yes"),
         lambda m: m.__setitem__("memory_pressure_level_before", "critical"),
         lambda m: m.__setitem__("memory_pressure_level_after", "normal"),
         lambda m: m.__setitem__("memory_pressure_free_pct_before", 101.0),
         lambda m: m.__setitem__("swap_used_mb_before", -1.0),
         lambda m: m.__setitem__("swap_delta_mb", 10.0),
-        lambda m: m["discarded_swap_runs"][0].__setitem__("swap_used_mb_after", 1000.0),
-        lambda m: m["discarded_swap_runs"][0].__setitem__("swap_delta_mb", 0.0),
+        # Item 0 delta <= 64 MB and non-critical pressure -> must fail
+        lambda m: (
+            m["discarded_swap_runs"][0].__setitem__("swap_used_mb_after", 1050.0),
+            m["discarded_swap_runs"][0].__setitem__("swap_delta_mb", 50.0),
+        ),
+        # Item 0 swap_delta_mb inconsistent with after - before
+        lambda m: m["discarded_swap_runs"][0].__setitem__("swap_delta_mb", 80.5),
+        # Item 1 pressure level inconsistent with pct
+        lambda m: m["discarded_swap_runs"][1].__setitem__("memory_pressure_level_after", "normal"),
+        # Item 0 invalid negative threshold
+        lambda m: m["discarded_swap_runs"][0].__setitem__("swap_growth_threshold_mb", -5.0),
         lambda m: m["discarded_swap_runs"][0].__setitem__("arm", "bad_arm"),
         lambda m: m["heavy_processes"][0].__setitem__("pid", -1),
         lambda m: m["heavy_processes"][0].__setitem__("rss_mb", -5.0),
@@ -795,6 +948,27 @@ def test_memory_report_contract_validation_and_negative_mutations() -> None:
         with pytest.raises(ValueError, match="."):
             validate_memory_report(broken)
 
+    # Validate per-trial raw swap/pressure mutation rejection on full benchmark_result
+    base_res = run_abba_benchmark(
+        lambda: None, lambda: None, arm_a_meta=_arm_meta("a"), arm_b_meta=_arm_meta("b"),
+        warmup_iters=1, trials=1, inner_iters=1,
+        probe_fn=lambda: _reading("nominal"), memory_probe_fn=lambda: _mem(),
+        heavy_processes_fn=_heavy_procs,
+    )
+    trial_mutations = [
+        lambda r: r["abba_trials"][0].__setitem__("swap_delta_mb", 99.0),
+        lambda r: r["abba_trials"][0].__setitem__("swap_used_mb_before", -1.0),
+        lambda r: r["abba_trials"][0].__setitem__("memory_pressure_level_after", "critical"),
+        lambda r: r["abba_trials"][0].pop("swap_delta_mb"),
+        lambda r: r["config"].__setitem__("swap_growth_threshold_mb", -1.0),
+        lambda r: r["config"].__setitem__("discard_on_critical_memory_pressure", 1),
+    ]
+    for mutate in trial_mutations:
+        broken_res = copy.deepcopy(base_res)
+        mutate(broken_res)
+        with pytest.raises(ValueError, match="."):
+            validate_benchmark_result(broken_res)
+
 
 def test_markdown_includes_memory_pressure_swap_and_heavy_processes() -> None:
     mem_seq = iter([
@@ -802,8 +976,8 @@ def test_markdown_includes_memory_pressure_swap_and_heavy_processes() -> None:
         _mem(29.999, 7017.999, 8192.0, "2026-01-01T00:00:01Z"),
         _mem(14.999, 7019.99899, 8192.0, "2026-01-01T00:00:02Z"),
         _mem(50.0, 7019.99899, 8192.0, "2026-01-01T00:00:03Z"),
-        _mem(50.0, 7019.99899, 8192.0, "2026-01-01T00:00:04Z"),
-        _mem(None, 7019.99899, 8192.0, "2026-01-01T00:00:05Z"),
+        _mem(48.0, 7032.59799, 8192.0, "2026-01-01T00:00:04Z"),
+        _mem(None, 7032.59799, 8192.0, "2026-01-01T00:00:05Z"),
     ])
     res = run_abba_benchmark(
         lambda: None, lambda: None,
@@ -818,9 +992,16 @@ def test_markdown_includes_memory_pressure_swap_and_heavy_processes() -> None:
     md = render_markdown(res)
     assert THERMAL_DISCLOSURE in md
     assert "## Memory Pressure, Swap & Heavy Processes" in md
+    assert "**Swap Growth Discard Threshold (MB):** `64.00`" in md
+    assert "**Discard on Critical Memory Pressure:** `True`" in md
+    assert "**Max Observed Trial Swap Delta (Accepted Trials):** `12.59` MB" in md
+    assert "12.60" not in md
     assert "54.99%" in md and "55.00%" not in md
     assert "7017.99" in md and "7018.00" not in md
     assert "99.99" in md and "100.00" not in md
     assert "`unknown`" in md and "2026-01-01T00:00:02Z" in md
-    assert "| Trial Index | Arm | Swap Before (MB) | Swap After (MB) | Delta (MB) | Mem Free % Before | Mem Free % After | Timestamp (UTC) |" in md
+    assert "| Trial Index | Arm | Swap Before (MB) | Swap After (MB) | Delta (MB) | Mem Pressure Before | Mem Pressure After | Reason | Timestamp (UTC) |" in md
+    assert "`29.99%` (`warn`)" in md
+    assert "`14.99%` (`critical`)" in md
+    assert "`critical_memory_pressure`" in md
     assert "| PID | RSS (MB) | Process |" in md and "language_server" in md and r"Chrome \| Helper" in md

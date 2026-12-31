@@ -1,6 +1,6 @@
 # `kernels/` — Native Apple Silicon MLX Baselines
 
-Pinned contract version: `CONTRACT_VERSION = "0.1"` (`lang/contract/v0.1.json`).
+Pinned contract version: `CONTRACT_VERSION = "0.2"` (`lang/contract/v0.2.json`).
 
 All baselines run natively on Apple Silicon Metal GPU (`mx.Device(mx.gpu, 0)`) using **MLX 0.33.0** inside the project `.venv`.
 
@@ -17,8 +17,8 @@ All baselines run natively on Apple Silicon Metal GPU (`mx.Device(mx.gpu, 0)`) u
 
 ## Helpers & Contract Governance
 
-- `kernels.CONTRACT_VERSION`: pinned to `"0.1"`.
-- `kernels.load_and_validate_contract(path=None)`: loads `lang/contract/v0.1.json` and validates `version == CONTRACT_VERSION` and required correctness sections.
+- `kernels.CONTRACT_VERSION`: pinned to `"0.2"`.
+- `kernels.load_and_validate_contract(path=None)`: loads `lang/contract/v0.2.json` and validates `version == CONTRACT_VERSION` and required correctness sections.
 - `kernels.baselines.make_inputs(*shapes, dtype="fp32", seed=0, scale=1.0, distribution="normal")`: deterministic seeded NumPy RNG -> `mx.array` input generator.
 - `kernels.baselines.check_allclose(actual_mx, expected_np, dtype_name, contract, *, reduction_k=None)`: exact contract v0.1 allclose validation (`abs(actual - expected) <= atol + rtol * abs(expected) && isfinite(actual) == isfinite(expected)`), applying the `sqrt(K / 256.0)` `atol` scaling note **only** for `K > 256` `fp16`/`bf16` reductions and GEMM (never relaxing `rtol`).
 

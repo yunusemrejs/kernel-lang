@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 import platform
 import subprocess
@@ -15,8 +16,10 @@ from harness.contract import (
     validate_benchmark_result,
 )
 from harness.memory import (
+    DEFAULT_SWAP_GROWTH_THRESHOLD_MB,
     MEMORY_METHOD,
     MemorySnapshot,
+    is_critical_memory_pressure,
     probe_memory,
     snapshot_heavy_processes,
     swap_grew,
@@ -30,7 +33,7 @@ from harness.thermal import (
     probe_thermal,
 )
 
-CONTRACT_VERSION = "0.1"
+CONTRACT_VERSION = "0.2"
 assert CONTRACT_VERSION == _SCHEMA_CONTRACT_VERSION
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -177,12 +180,14 @@ def run_abba_benchmark(
     heavy_processes_fn: Callable[[], list[dict[str, Any]]] | None = None,
     max_swap_retries: int = 10,
     stop_after_first_swap_discard: bool = False,
+    swap_growth_threshold_mb: float = DEFAULT_SWAP_GROWTH_THRESHOLD_MB,
+    discard_on_critical_memory_pressure: bool = True,
     sleep_fn: Callable[[float], Any] | None = None,
     evaluator_fn: Callable[[dict[str, Any]], tuple[bool, dict[str, Any]]] | None = None,
     correctness_passed: bool = True,
     pass_notes: str = "",
 ) -> dict[str, Any]:
-    """Run an ABBA-interleaved, thermally and swap-gated benchmark and validate against contract v0.1."""
+    """Run an ABBA-interleaved, thermally and swap-gated benchmark and validate against contract v0.2."""
     contract = load_and_validate_contract()
 
     warmup_iters = _validate_positive_int("warmup_iters", warmup_iters)
@@ -203,6 +208,21 @@ def run_abba_benchmark(
         raise ValueError(
             f"max_swap_retries must be an integer >= 0, got {max_swap_retries!r}"
         )
+    if (
+        isinstance(swap_growth_threshold_mb, bool)
+        or not isinstance(swap_growth_threshold_mb, (int, float))
+        or not math.isfinite(float(swap_growth_threshold_mb))
+        or float(swap_growth_threshold_mb) < 0.0
+    ):
+        raise ValueError(
+            f"swap_growth_threshold_mb must be a finite number >= 0.0, got {swap_growth_threshold_mb!r}"
+        )
+    if not isinstance(discard_on_critical_memory_pressure, bool):
+        raise ValueError(
+            "discard_on_critical_memory_pressure must be a bool, "
+            f"got {discard_on_critical_memory_pressure!r}"
+        )
+    swap_threshold = float(swap_growth_threshold_mb)
 
     a_record = _validate_arm_meta("arm_a_meta", arm_a_meta)
     b_record = _validate_arm_meta("arm_b_meta", arm_b_meta)
@@ -270,7 +290,12 @@ def run_abba_benchmark(
         mem_after = memory_probe()
 
         post_throttled = is_throttled(after, max_allowed_thermal_state)
-        did_swap_grow = swap_grew(mem_before, mem_after)
+        swap_delta_mb = mem_after.swap_used_mb - mem_before.swap_used_mb
+        swap_exceeded = swap_grew(mem_before, mem_after, threshold_mb=swap_threshold)
+        mem_critical = discard_on_critical_memory_pressure and (
+            is_critical_memory_pressure(mem_before) or is_critical_memory_pressure(mem_after)
+        )
+        mem_discard = swap_exceeded or mem_critical
 
         if post_throttled:
             discarded_throttled_runs.append(
@@ -286,29 +311,38 @@ def run_abba_benchmark(
             )
             retries_used += 1
 
-        if did_swap_grow:
+        if mem_discard:
+            if swap_exceeded and mem_critical:
+                reason = "swap_growth_and_critical_memory_pressure"
+            elif swap_exceeded:
+                reason = "swap_growth_exceeded_threshold"
+            else:
+                reason = "critical_memory_pressure"
             discarded_swap_runs.append(
                 {
                     "trial_index": trial_idx,
                     "arm": "abba_trial",
                     "swap_used_mb_before": mem_before.swap_used_mb,
                     "swap_used_mb_after": mem_after.swap_used_mb,
-                    "swap_delta_mb": mem_after.swap_used_mb - mem_before.swap_used_mb,
+                    "swap_delta_mb": swap_delta_mb,
+                    "swap_growth_threshold_mb": swap_threshold,
                     "memory_pressure_free_pct_before": mem_before.memory_pressure_free_pct,
                     "memory_pressure_free_pct_after": mem_after.memory_pressure_free_pct,
+                    "memory_pressure_level_before": mem_before.memory_pressure_level,
+                    "memory_pressure_level_after": mem_after.memory_pressure_level,
                     "timestamp_utc": mem_after.timestamp_utc,
-                    "reason": "swap_growth_detected",
+                    "reason": reason,
                 }
             )
             swap_retries_used += 1
 
-        if post_throttled or did_swap_grow:
+        if post_throttled or mem_discard:
             if cooldown_seconds > 0.0:
                 sleeper(float(cooldown_seconds))
             stop_thermal = post_throttled and (
                 stop_after_first_discard or retries_used > max_throttled_retries
             )
-            stop_swap = did_swap_grow and (
+            stop_swap = mem_discard and (
                 stop_after_first_swap_discard or swap_retries_used > max_swap_retries
             )
             if stop_thermal or stop_swap:
@@ -329,6 +363,13 @@ def run_abba_benchmark(
                 "arm_a_ms": a_ms,
                 "arm_b_ms": b_ms,
                 "diff_ms": b_ms - a_ms,
+                "swap_used_mb_before": mem_before.swap_used_mb,
+                "swap_used_mb_after": mem_after.swap_used_mb,
+                "swap_delta_mb": swap_delta_mb,
+                "memory_pressure_free_pct_before": mem_before.memory_pressure_free_pct,
+                "memory_pressure_free_pct_after": mem_after.memory_pressure_free_pct,
+                "memory_pressure_level_before": mem_before.memory_pressure_level,
+                "memory_pressure_level_after": mem_after.memory_pressure_level,
             }
         )
 
@@ -362,6 +403,8 @@ def run_abba_benchmark(
         },
         "memory_report": {
             "method": MEMORY_METHOD,
+            "swap_growth_threshold_mb": swap_threshold,
+            "discard_on_critical_memory_pressure": bool(discard_on_critical_memory_pressure),
             "memory_pressure_free_pct_before": pre_run_memory.memory_pressure_free_pct,
             "memory_pressure_free_pct_after": post_run_memory.memory_pressure_free_pct,
             "memory_pressure_level_before": pre_run_memory.memory_pressure_level,
@@ -385,6 +428,8 @@ def run_abba_benchmark(
             "cooldown_seconds": float(cooldown_seconds),
             "max_throttled_retries": max_throttled_retries,
             "max_swap_retries": max_swap_retries,
+            "swap_growth_threshold_mb": swap_threshold,
+            "discard_on_critical_memory_pressure": bool(discard_on_critical_memory_pressure),
         },
         "arms": {
             "arm_a": a_record,
