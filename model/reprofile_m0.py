@@ -295,21 +295,33 @@ def _run_ggml_sched_perf_probe(gguf_path: Path) -> dict[str, Any]:
         "99",
         "-fa",
         "on",
+        "--single-turn",
+        "--simple-io",
+        "--perf",
         "--no-display-prompt",
     ]
     before = capture_system_telemetry(_REPO_ROOT)
-    proc = subprocess.run(cmd, cwd=str(_REPO_ROOT), capture_output=True, text=True, timeout=180, check=False)
+    proc = subprocess.run(
+        cmd,
+        cwd=str(_REPO_ROOT),
+        input="",
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
     after = capture_system_telemetry(_REPO_ROOT)
+    combined_lines = proc.stderr.splitlines() + proc.stdout.splitlines()
     perf_lines = [
         ln
-        for ln in proc.stderr.splitlines()
+        for ln in combined_lines
         if any(
             tok in ln
-            for tok in ("llama_perf", "prompt eval", "eval time", "ggml_metal", "ggml_backend_sched")
+            for tok in ("llama_perf", "prompt eval", "eval time", "ggml_metal", "ggml_backend_sched", "[ Prompt:")
         )
     ]
     return {
-        "cmd_summary": f"llama-cli -m {gguf_path.name} -p <1020 tokens> -n 1 -ngl 99 -fa on",
+        "cmd_summary": f"llama-cli -m {gguf_path.name} -p <1020 tokens> -n 1 -ngl 99 -fa on --single-turn --simple-io --perf",
         "returncode": proc.returncode,
         "perf_lines": perf_lines[-40:],
         "telemetry_summary": summarize_telemetry_delta(before, after),

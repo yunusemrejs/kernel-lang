@@ -466,7 +466,22 @@ def main() -> int:
     parser.add_argument("--mlx-json", type=Path, default=DEFAULT_MLX_JSON)
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--matched-qmm", action="store_true", help="Run matched llama.cpp vs MLX per-op QMM benchmark")
     args = parser.parse_args()
+
+    if args.matched_qmm:
+        from model.profile_ops_matched import run_llama_backend_ops_perf, run_mlx_matched_qmm_perf
+
+        matched_payload: dict[str, Any] = {
+            "hardware_specs": M1_PRO_SPECS,
+            "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no sudo).",
+            "llama_backend_ops": run_llama_backend_ops_perf(trials=args.repeats),
+            "mlx_qmm": run_mlx_matched_qmm_perf(warmup=args.warmup, repeats=args.repeats),
+        }
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(matched_payload, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote matched ops profile to {args.out}")
+        return 0
 
     model_dir = args.model_dir.resolve()
     cfg = json.loads((model_dir / "config.json").read_text(encoding="utf-8"))
