@@ -21,6 +21,7 @@ from kernels.baselines import (
     resolve_dtype,
     row_max,
     row_sum,
+    row_sum_fp32_acc,
     silu_mul,
     softmax_last_axis,
 )
@@ -81,6 +82,7 @@ __all__ = [
     "resolve_dtype",
     "row_max",
     "row_sum",
+    "row_sum_fp32_acc",
     "silu_mul",
     "softmax_last_axis",
 ]

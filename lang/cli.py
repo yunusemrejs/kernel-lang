@@ -38,13 +38,20 @@ def _load_ref_module(ref_path: Path) -> Any:
 
 
 def _get_ref_callable(ref_mod: Any, kernel_name: str) -> Callable[..., Any]:
-    for attr in ("reference", "REF_FN", kernel_name):
+    for attr in ("perf_reference", "reference", "REF_FN", kernel_name):
         fn = getattr(ref_mod, attr, None)
         if callable(fn):
             return fn
     raise AttributeError(
         f"Reference module must define a callable `reference(...)`, `REF_FN`, or `{kernel_name}(...)`"
     )
+
+
+def _get_correctness_ref_callable(ref_mod: Any, kernel_name: str) -> Callable[..., Any]:
+    fn = getattr(ref_mod, "correctness_reference", None)
+    if callable(fn):
+        return fn
+    return _get_ref_callable(ref_mod, kernel_name)
 
 
 def _parse_shape_arg(text: str) -> tuple[int, ...]:
@@ -153,7 +160,10 @@ def run_kernel_pipeline(
 
     artifact = compiled.artifact
     ref_mod = _load_ref_module(ref_path)
-    ref_fn = _get_ref_callable(ref_mod, artifact.name)
+    perf_ref_fn = _get_ref_callable(ref_mod, artifact.name)
+    corr_ref_fn = _get_correctness_ref_callable(ref_mod, artifact.name)
+    perf_baseline_label = str(getattr(ref_mod, "PERF_BASELINE_LABEL", "mlx_native"))
+    corr_ref_label = str(getattr(ref_mod, "CORRECTNESS_REFERENCE_LABEL", perf_baseline_label))
     ensure_metal_device()
 
     in_bufs = [b for b in artifact.ir.buffers if b["access"] in ("read", "read_write")]
@@ -191,9 +201,9 @@ def run_kernel_pipeline(
             mx.eval(*actual_outs)
 
             if scalars:
-                expected_raw = ref_fn(*inputs, **scalars)
+                expected_raw = corr_ref_fn(*inputs, **scalars)
             else:
-                expected_raw = ref_fn(*inputs)
+                expected_raw = corr_ref_fn(*inputs)
             expected_outs = _to_tuple(expected_raw)
             mx.eval(*expected_outs)
 
@@ -232,11 +242,13 @@ def run_kernel_pipeline(
         "codegen_abi": artifact.to_abi_dict(),
         "correctness": {
             "passed": all_correct,
+            "reference": corr_ref_label,
             "total_checks": len(correctness_checks),
             "passed_checks": sum(1 for c in correctness_checks if c["passed"]),
             "failed_checks": sum(1 for c in correctness_checks if not c["passed"]),
             "checks": correctness_checks,
         },
+        "perf_baseline": perf_baseline_label,
         "benchmarks": [],
     }
 
@@ -266,7 +278,7 @@ def run_kernel_pipeline(
                 pending_b: list[mx.array] = []
 
                 def _run_ref() -> Any:
-                    out = ref_fn(*inputs, **scalars) if scalars else ref_fn(*inputs)
+                    out = perf_ref_fn(*inputs, **scalars) if scalars else perf_ref_fn(*inputs)
                     pending_a.extend(_to_tuple(out))
                     return out
 
@@ -310,6 +322,7 @@ def run_kernel_pipeline(
                     correctness_passed=True,
                     pass_notes=(
                         f"kernel-lang M1 ABBA benchmark for {artifact.name} shape={list(bshape)} dtype={dt}. "
+                        f"Perf Arm A: {perf_baseline_label}. Correctness ref: {corr_ref_label}. "
                         f"{THERMAL_DISCLOSURE}"
                     ),
                 )

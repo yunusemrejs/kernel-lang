@@ -22,6 +22,7 @@ from kernels import (
     make_inputs,
     row_max,
     row_sum,
+    row_sum_fp32_acc,
     silu_mul,
     softmax_last_axis,
 )
@@ -238,18 +239,39 @@ def test_gemm_correctness(mnk: tuple[int, int, int], dtype_name: str) -> None:
 
 
 def test_large_k_fp16_unscaled_fp32_accumulation() -> None:
-    """Verify fp16 row_sum and gemm accumulate in fp32 even on unscaled unit-variance K=4096 inputs."""
+    """Verify row_sum_fp32_acc and gemm accumulate in fp32 on unscaled unit-variance K=4096 inputs."""
     (x,) = make_inputs((2048, 4096), dtype="fp16", seed=77, scale=1.0)
-    actual_sum = row_sum(x)
+    actual_sum = row_sum_fp32_acc(x)
     expected_sum = _ref_row_sum(_to_fp32_np(x))
     res_sum = check_allclose(actual_sum, expected_sum, "fp16", CONTRACT, reduction_k=4096)
-    assert res_sum, f"unscaled fp16 row_sum(2048, 4096) failed: {res_sum}"
+    assert res_sum, f"unscaled fp16 row_sum_fp32_acc(2048, 4096) failed: {res_sum}"
 
     a, b = make_inputs((1, 4096), (4096, 4096), dtype="fp16", seed=88, scale=1.0)
     actual_mm = gemm(a, b)
     expected_mm = _ref_gemm(_to_fp32_np(a), _to_fp32_np(b))
     res_mm = check_allclose(actual_mm, expected_mm, "fp16", CONTRACT, reduction_k=4096)
     assert res_mm, f"unscaled fp16 gemm(1, 4096, 4096) failed: {res_mm}"
+
+
+def test_mlx_native_row_sum_fp16_bf16_accumulation_evidence() -> None:
+    """Document & verify MLX 0.33.0 native mx.sum(x, axis=-1) dtype and non-fp32 accumulation."""
+    # fp16: output dtype is float16 and intermediate [40000, 40000, -40000] overflows fp16 (max 65504)
+    ov = mx.array(np.array([[40000.0, 40000.0, -40000.0, 0.0]], dtype=np.float16), dtype=mx.float16)
+    out_fp16 = row_sum(ov)
+    out_fp16_f32acc = row_sum_fp32_acc(ov)
+    mx.eval(out_fp16, out_fp16_f32acc)
+    assert out_fp16.dtype == mx.float16
+    assert math.isinf(float(out_fp16.astype(mx.float32).item()))
+    assert float(out_fp16_f32acc.astype(mx.float32).item()) == pytest.approx(40000.0)
+
+    # bf16: output dtype is bfloat16 and [256.0, 0.5*8] loses all 0.5 increments (bf16 ULP at 256 is 2.0)
+    bf_arr = mx.array(np.array([[256.0] + [0.5] * 8], dtype=np.float32), dtype=mx.bfloat16)
+    out_bf16 = row_sum(bf_arr)
+    out_bf16_f32acc = row_sum_fp32_acc(bf_arr)
+    mx.eval(out_bf16, out_bf16_f32acc)
+    assert out_bf16.dtype == mx.bfloat16
+    assert float(out_bf16.astype(mx.float32).item()) == pytest.approx(256.0)
+    assert float(out_bf16_f32acc.astype(mx.float32).item()) == pytest.approx(260.0)
 
 
 # ---------------------------------------------------------------------------

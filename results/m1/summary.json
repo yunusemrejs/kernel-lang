@@ -2,7 +2,7 @@
   "contract_version": "0.2",
   "target_abi": "mlx_metal_kernel",
   "thermal_gating_disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
-  "notes": "UNVERIFIED: The recorded row_sum fp16 benchmark (-85.0545%, MLX ref 0.9960 ms vs kernel-lang 0.1955 ms) used a compiled fp32 cast wrapper in kernels/baselines.py rather than native mx.sum(x, axis=-1). Pending re-run against native MLX mx.sum.",
+  "notes": "Updated row_sum fp16 and bf16 baselines to native mx.sum(x, axis=-1) (no cast wrapper). Old cast-wrapped fp16 row_sum (-85.0545%) is retained in superseded_benchmarks and marked UNVERIFIED / superseded. Correctness for fp16/bf16 row_sum remains checked against the FP32-accumulated reference per Contract v0.2.",
   "correctness_summary": {
     "vec_add": {
       "dtypes": [
@@ -112,23 +112,63 @@
         4096
       ],
       "valid_trials": 25,
-      "mlx_ref_med_ms": 0.9960389000000001,
-      "kernel_lang_med_ms": 0.1955111,
-      "paired_diff_pct": -85.05453123701626,
-      "ci_95_pct_low": -93.16262181547299,
-      "ci_95_pct_high": -76.94644065855955,
-      "mlx_ref_gb_s": 33.69609761225188,
-      "kernel_lang_gb_s": 171.6660793172357,
-      "mlx_ref_bfu_pct": 16.84804880612594,
-      "kernel_lang_bfu_pct": 85.83303965861785,
+      "mlx_ref_med_ms": 0.2621583333333333,
+      "kernel_lang_med_ms": 0.1937236,
+      "paired_diff_pct": -29.62726087923965,
+      "paired_diff_median_pct": -25.953882831622117,
+      "ci_95_pct_low": -35.31877767227466,
+      "ci_95_pct_high": -23.935744086204636,
+      "mlx_ref_gb_s": 128.02424997615944,
+      "kernel_lang_gb_s": 173.25005316853498,
+      "mlx_ref_bfu_pct": 64.01212498807972,
+      "kernel_lang_bfu_pct": 86.62502658426749,
       "max_thermal_state": "nominal",
+      "memory_pressure_free_pct_before": 64.0,
+      "memory_pressure_free_pct_after": 63.0,
+      "swap_used_mb_before": 5464.75,
+      "swap_used_mb_after": 5464.75,
       "swap_delta_mb": 0.0,
       "discarded_swap_runs": 0,
       "swap_growth_flagged": false,
-      "report_json": "results/m1/row_sum_fp16.json",
-      "report_md": "results/m1/row_sum_fp16.md",
-      "status": "UNVERIFIED",
-      "notes": "UNVERIFIED: Arm A used compiled fp32 cast wrapper instead of native mx.sum(x, axis=-1)."
+      "perf_baseline": "mlx_native: mx.sum(x, axis=-1) (no cast wrapper)",
+      "correctness_reference": "fp32_accumulated: mx.sum(x.astype(mx.float32), axis=-1).astype(x.dtype)",
+      "report_json": "results/m1/row_sum_fp16_native.json",
+      "report_md": "results/m1/row_sum_fp16_native.md",
+      "status": "VERIFIED"
+    },
+    {
+      "kernel": "row_sum",
+      "task_id": "T04",
+      "category": "reduction",
+      "dtype": "bf16",
+      "shape": [
+        4096,
+        4096
+      ],
+      "valid_trials": 25,
+      "mlx_ref_med_ms": 0.33898890000000004,
+      "kernel_lang_med_ms": 0.19786386666666667,
+      "paired_diff_pct": -43.12442128144412,
+      "paired_diff_median_pct": -41.636899221970594,
+      "ci_95_pct_low": -46.90779079635899,
+      "ci_95_pct_high": -39.341051766529255,
+      "mlx_ref_gb_s": 99.00803241640064,
+      "kernel_lang_gb_s": 169.62482622732531,
+      "mlx_ref_bfu_pct": 49.50401620820032,
+      "kernel_lang_bfu_pct": 84.81241311366266,
+      "max_thermal_state": "nominal",
+      "memory_pressure_free_pct_before": 65.0,
+      "memory_pressure_free_pct_after": 65.0,
+      "swap_used_mb_before": 5464.75,
+      "swap_used_mb_after": 5464.75,
+      "swap_delta_mb": 0.0,
+      "discarded_swap_runs": 0,
+      "swap_growth_flagged": false,
+      "perf_baseline": "mlx_native: mx.sum(x, axis=-1) (no cast wrapper)",
+      "correctness_reference": "fp32_accumulated: mx.sum(x.astype(mx.float32), axis=-1).astype(x.dtype)",
+      "report_json": "results/m1/row_sum_bf16_native.json",
+      "report_md": "results/m1/row_sum_bf16_native.md",
+      "status": "VERIFIED"
     }
   ],
   "doc_parity": {
@@ -164,5 +204,40 @@
       "regex_token_count_within_5pct": true,
       "bpe_token_count_within_5pct": true
     }
+  },
+  "superseded_benchmarks": [
+    {
+      "kernel": "row_sum",
+      "task_id": "T04",
+      "category": "reduction",
+      "dtype": "fp16",
+      "shape": [
+        4096,
+        4096
+      ],
+      "valid_trials": 25,
+      "mlx_ref_med_ms": 0.9960389000000001,
+      "kernel_lang_med_ms": 0.1955111,
+      "paired_diff_pct": -85.05453123701626,
+      "ci_95_pct_low": -93.16262181547299,
+      "ci_95_pct_high": -76.94644065855955,
+      "mlx_ref_gb_s": 33.69609761225188,
+      "kernel_lang_gb_s": 171.6660793172357,
+      "mlx_ref_bfu_pct": 16.84804880612594,
+      "kernel_lang_bfu_pct": 85.83303965861785,
+      "max_thermal_state": "nominal",
+      "swap_delta_mb": 0.0,
+      "discarded_swap_runs": 0,
+      "swap_growth_flagged": false,
+      "report_json": "results/m1/row_sum_fp16.json",
+      "report_md": "results/m1/row_sum_fp16.md",
+      "status": "UNVERIFIED_SUPERSEDED",
+      "notes": "UNVERIFIED / SUPERSEDED by results/m1/row_sum_fp16_native.json: Arm A used compiled fp32 cast wrapper (mx.sum(x.astype(mx.float32), axis=-1).astype(x.dtype)) instead of native mx.sum(x, axis=-1)."
+    }
+  ],
+  "mlx_sum_accumulation_evidence": {
+    "probe_json": "results/m1/mlx_sum_accumulation_probe.json",
+    "finding": "MLX 0.33.0 mx.sum(x, axis=-1) preserves input dtype (fp16->fp16, bf16->bf16) and accumulates in native input precision (fp16 for fp16, bf16 for bf16), NOT fp32.",
+    "mlx_version": "0.33.0"
   }
 }

@@ -1,0 +1,105 @@
+{
+  "mlx_version": "0.33.0",
+  "device": "Device(gpu, 0)",
+  "finding": "MLX 0.33.0 mx.sum(x, axis=-1) preserves input dtype (fp16->fp16, bf16->bf16) and accumulates in native input precision (fp16 for fp16, bf16 for bf16), NOT fp32.",
+  "cases": [
+    {
+      "test": "output_dtype",
+      "input_dtype": "fp16",
+      "output_dtype": "mlx.core.float16",
+      "shape": [
+        4
+      ]
+    },
+    {
+      "test": "output_dtype",
+      "input_dtype": "bf16",
+      "output_dtype": "mlx.core.bfloat16",
+      "shape": [
+        4
+      ]
+    },
+    {
+      "test": "output_dtype",
+      "input_dtype": "fp32",
+      "output_dtype": "mlx.core.float32",
+      "shape": [
+        4
+      ]
+    },
+    {
+      "test": "fp16_overflow_cancel",
+      "K": 4,
+      "exact_f32": 40000.0,
+      "native_mx_sum": "inf",
+      "fp32_acc_ref": 40000.0
+    },
+    {
+      "test": "fp16_overflow_cancel",
+      "K": 64,
+      "exact_f32": 40000.0,
+      "native_mx_sum": "inf",
+      "fp32_acc_ref": 40000.0
+    },
+    {
+      "test": "fp16_overflow_cancel",
+      "K": 4096,
+      "exact_f32": 40000.0,
+      "native_mx_sum": "inf",
+      "fp32_acc_ref": 40000.0
+    },
+    {
+      "test": "fp16_intermediate_overflow_500x200_minus_500x190",
+      "K": 4096,
+      "exact_f32": 5000.0,
+      "native_mx_sum": "nan",
+      "fp32_acc_ref": 5000.0
+    },
+    {
+      "test": "fp16_precision_loss_2048_plus_4095x0.25",
+      "K": 4096,
+      "exact_f32": 3071.75,
+      "native_mx_sum": 3070.0,
+      "fp32_acc_ref": 3072.0
+    },
+    {
+      "test": "bf16_256_plus_8x0.5",
+      "K": 9,
+      "exact_f32": 260.0,
+      "native_mx_sum": 256.0,
+      "fp32_acc_ref": 260.0
+    },
+    {
+      "test": "bf16_2048_plus_31x1.0",
+      "K": 32,
+      "exact_f32": 2079.0,
+      "native_mx_sum": 2048.0,
+      "fp32_acc_ref": 2080.0
+    },
+    {
+      "test": "bf16_k4096_blocks_256_plus_31x0.5",
+      "K": 4096,
+      "exact_f32": 34752.0,
+      "native_mx_sum": 34560.0,
+      "fp32_acc_ref": 34816.0
+    },
+    {
+      "test": "fp16_random_2048x4096_unscaled_contract_v0.2",
+      "atol": 0.04,
+      "rtol": 0.01,
+      "native_passed": false,
+      "native_max_abs_err": 0.2403717041015625,
+      "fp32_acc_passed": true,
+      "fp32_acc_max_abs_err": 0.0623321533203125
+    },
+    {
+      "test": "bf16_random_2048x4096_unscaled_contract_v0.2",
+      "atol": 0.08,
+      "rtol": 0.02,
+      "native_passed": false,
+      "native_max_abs_err": 0.7660293579101562,
+      "fp32_acc_passed": true,
+      "fp32_acc_max_abs_err": 0.4991302490234375
+    }
+  ]
+}

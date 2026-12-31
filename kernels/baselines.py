@@ -97,15 +97,33 @@ def gelu(x: mx.array) -> mx.array:
 
 
 def row_sum(x: mx.array) -> mx.array:
-    """Reduce sum along the last axis with FP32 accumulation for fp16/bf16 inputs.
+    """Native MLX last-axis sum baseline: ``mx.sum(x, axis=-1)`` with no cast wrapper.
 
-    Contract v0.1 requires all fp16/bf16 reductions to accumulate in fp32; raw
-    ``mx.sum(x_fp16, axis=-1)`` accumulates in fp16 and drifts beyond tolerance
-    for large K (e.g. K=4096). The shapeless compiled cast-reduce-cast kernel
-    fuses into a single Metal dispatch while guaranteeing FP32 accumulation.
+    Verified empirically on MLX 0.33.0 (Apple M1 Pro Metal):
+      - Output dtype matches input dtype (``fp16 -> fp16``, ``bf16 -> bf16``, ``fp32 -> fp32``).
+      - Internal accumulation is NOT promoted to fp32 for ``fp16`` or ``bf16``
+        (e.g., fp16 ``[40000, 40000, -40000]`` overflows to ``inf``; bf16
+        ``[256, 0.5*8]`` returns ``256.0`` instead of ``260.0``).
+
+    This function is the performance baseline named ``mlx_native`` (what MLX
+    actually ships). For Contract v0.2 FP32-accumulated correctness checking on
+    fp16/bf16 inputs, use :func:`row_sum_fp32_acc` separately.
     """
     if x.ndim < 1:
         raise ValueError(f"row_sum requires rank >= 1 tensor, got ndim={x.ndim}")
+    return mx.sum(x, axis=-1)
+
+
+def row_sum_fp32_acc(x: mx.array) -> mx.array:
+    """FP32-accumulated cast-reduce-cast reference for Contract v0.2 correctness checks.
+
+    NOT a native MLX performance baseline: ``mx.compile`` on MLX 0.33.0 does not
+    fuse ``astype(mx.float32)`` into ``mx.sum`` and materializes a full FP32
+    intermediate tensor in DRAM. Use only for FP32-accumulation correctness
+    reference or separately labeled cast-wrapper comparison.
+    """
+    if x.ndim < 1:
+        raise ValueError(f"row_sum_fp32_acc requires rank >= 1 tensor, got ndim={x.ndim}")
     if x.dtype in _LOW_PRECISION_FLOAT_DTYPES:
         return _row_sum_fp32_acc_compiled(x)
     return mx.sum(x, axis=-1)
@@ -405,6 +423,7 @@ __all__ = [
     "resolve_dtype",
     "row_max",
     "row_sum",
+    "row_sum_fp32_acc",
     "silu_mul",
     "softmax_last_axis",
 ]
