@@ -1,0 +1,536 @@
+"""Recursive-descent parser for kernel-lang (.x source files)."""
+
+from __future__ import annotations
+
+from lang.ast import (
+    AssignStmt,
+    BinaryExpr,
+    BoolLit,
+    BufferParam,
+    CallExpr,
+    CastExpr,
+    DimExpr,
+    Expr,
+    IdentExpr,
+    IfStmt,
+    IndexExpr,
+    KernelDecl,
+    LetStmt,
+    NumberLit,
+    ParallelStmt,
+    Param,
+    RangeExpr,
+    ReduceExpr,
+    ScalarParam,
+    Stmt,
+    TypeParam,
+    TypeRef,
+    UnaryExpr,
+)
+from lang.diagnostics import DiagnosticBag, FixHint, Span
+from lang.lexer import Token, tokenize
+
+_MAX_NESTING_DEPTH = 64
+
+_ACCESS_MAP = {
+    "in": "read",
+    "out": "write",
+    "inout": "read_write",
+}
+
+_REDUCE_OPS = {
+    "REDUCE_SUM": "reduce_sum",
+    "REDUCE_MAX": "reduce_max",
+    "REDUCE_MIN": "reduce_min",
+}
+
+
+class _ParseAbort(Exception):
+    """Internal sentinel for unrecoverable local parse errors."""
+
+
+class Parser:
+    """Recursive-descent parser producing AST + structured JSON diagnostics."""
+
+    def __init__(self, tokens: list[Token], diags: DiagnosticBag) -> None:
+        self._tokens = tokens
+        self._pos = 0
+        self._diags = diags
+        self._depth = 0
+
+    @property
+    def cur(self) -> Token:
+        return self._tokens[self._pos]
+
+    def peek(self, offset: int = 1) -> Token:
+        idx = min(self._pos + offset, len(self._tokens) - 1)
+        return self._tokens[idx]
+
+    def advance(self) -> Token:
+        tok = self._tokens[self._pos]
+        if self._pos < len(self._tokens) - 1:
+            self._pos += 1
+        return tok
+
+    def match(self, *kinds: str) -> Token | None:
+        if self.cur.kind in kinds:
+            return self.advance()
+        return None
+
+    def match_contextual(self, word: str) -> Token | None:
+        if self.cur.kind == "IDENT" and self.cur.value == word:
+            return self.advance()
+        return None
+
+    def expect_contextual(self, word: str, desc: str, fix: str | None = None) -> Token:
+        tok = self.match_contextual(word)
+        if tok is not None:
+            return tok
+        cur = self.cur
+        hints = [FixHint(summary=fix)] if fix else [FixHint(summary=f"Insert expected {desc}.")]
+        self._diags.error(
+            "KLE0004",
+            f"Expected {desc}, found {cur.value!r} ({cur.kind}).",
+            cur.span,
+            hints,
+        )
+        raise _ParseAbort()
+
+    def expect(self, kind: str, desc: str, fix: str | None = None) -> Token:
+        if self.cur.kind == kind:
+            return self.advance()
+        tok = self.cur
+        hints = [FixHint(summary=fix)] if fix else [FixHint(summary=f"Insert expected {desc}.")]
+        self._diags.error(
+            "KLE0004",
+            f"Expected {desc}, found {tok.value!r} ({tok.kind}).",
+            tok.span,
+            hints,
+        )
+        raise _ParseAbort()
+
+    def _enter_depth(self, span: Span) -> None:
+        self._depth += 1
+        if self._depth > _MAX_NESTING_DEPTH:
+            self._diags.error(
+                "KLE0009",
+                f"Maximum expression/block nesting depth ({_MAX_NESTING_DEPTH}) exceeded.",
+                span,
+                [FixHint(summary="Flatten deeply nested expressions or blocks using `let` bindings.")],
+            )
+            raise _ParseAbort()
+
+    def _leave_depth(self) -> None:
+        self._depth = max(0, self._depth - 1)
+
+    def parse_program(self) -> KernelDecl | None:
+        if self.cur.kind == "EOF":
+            self._diags.error(
+                "KLE0005",
+                "Empty source file: expected a `kernel` declaration.",
+                self.cur.span,
+                [
+                    FixHint(
+                        summary="Define a kernel, e.g. `kernel vec_add<T: float>(a: in tensor<T>[N], b: in tensor<T>[N], out: out tensor<T>[N]) { ... }`."
+                    )
+                ],
+            )
+            return None
+
+        try:
+            decl = self.parse_kernel_decl()
+            if self.cur.kind != "EOF":
+                self._diags.error(
+                    "KLE0006",
+                    f"Unexpected trailing token {self.cur.value!r} after kernel declaration.",
+                    self.cur.span,
+                    [FixHint(summary="Remove extra tokens outside the kernel block; one kernel per file is supported in M1.")],
+                )
+            return decl
+        except _ParseAbort:
+            return None
+
+    def parse_kernel_decl(self) -> KernelDecl:
+        kw = self.expect("KERNEL", "'kernel' keyword", "Start the declaration with the 'kernel' keyword.")
+        name_tok = self.expect("IDENT", "kernel identifier", "Provide a valid identifier name after 'kernel'.")
+
+        type_params: list[TypeParam] = []
+        if self.match("LT"):
+            while True:
+                tp_name = self.expect("IDENT", "type parameter name", "Provide a type parameter like `T`.")
+                constraint: str | None = None
+                end_span = tp_name.span
+                if self.match("COLON"):
+                    c_tok = self.expect("IDENT", "type constraint ('float', 'int', or 'any')")
+                    constraint = c_tok.value
+                    end_span = c_tok.span
+                type_params.append(TypeParam(tp_name.value, constraint, tp_name.span.merge(end_span)))
+                if not self.match("COMMA"):
+                    break
+            self.expect("GT", "'>' closing type parameters", "Close type parameter list with '>'.")
+
+        self.expect("LPAREN", "'(' starting parameter list")
+        params: list[Param] = []
+        while self.cur.kind not in ("RPAREN", "EOF"):
+            params.append(self.parse_param())
+            if not self.match("COMMA"):
+                break
+        self.expect("RPAREN", "')' closing parameter list")
+
+        self.expect("LBRACE", "'{' opening kernel body")
+        body = self.parse_block_stmts()
+        close_tok = self.expect("RBRACE", "'}' closing kernel body")
+
+        return KernelDecl(
+            name=name_tok.value,
+            name_span=name_tok.span,
+            type_params=tuple(type_params),
+            params=tuple(params),
+            body=tuple(body),
+            span=kw.span.merge(close_tok.span),
+        )
+
+    def parse_param(self) -> Param:
+        name_tok = self.expect("IDENT", "parameter name")
+        self.expect("COLON", "':' after parameter name", f"Add ':' after parameter '{name_tok.value}'.")
+
+        if self.cur.kind == "IDENT" and self.cur.value in _ACCESS_MAP:
+            access_tok = self.advance()
+            access = _ACCESS_MAP[access_tok.value]
+            self.expect_contextual(
+                "tensor",
+                "'tensor' keyword",
+                f"Use '{access_tok.value} tensor<T>[N]' for buffer parameters.",
+            )
+            self.expect("LT", "'<' before tensor dtype")
+            dtype_ref = self.parse_type_ref()
+            self.expect("GT", "'>' after tensor dtype")
+            self.expect("LBRACKET", "'[' before tensor dimensions")
+            dims: list[DimExpr] = []
+            while True:
+                if self.cur.kind == "INT":
+                    dtok = self.advance()
+                    dims.append(DimExpr(int(dtok.value), dtok.span))
+                elif self.cur.kind == "IDENT":
+                    dtok = self.advance()
+                    dims.append(DimExpr(dtok.value, dtok.span))
+                else:
+                    self._diags.error(
+                        "KLE0007",
+                        f"Expected tensor dimension name or integer, found {self.cur.value!r}.",
+                        self.cur.span,
+                        [FixHint(summary="Specify dimensions as positive integers or symbolic names, e.g. `[M, N]`.")],
+                    )
+                    raise _ParseAbort()
+                if not self.match("COMMA"):
+                    break
+            rbr = self.expect("RBRACKET", "']' after tensor dimensions")
+            return BufferParam(
+                name=name_tok.value,
+                access=access,
+                dtype=dtype_ref,
+                dims=tuple(dims),
+                span=name_tok.span.merge(rbr.span),
+            )
+
+        if self.match_contextual("scalar") is not None:
+            self.expect("LT", "'<' before scalar dtype")
+            dtype_ref = self.parse_type_ref()
+            gt = self.expect("GT", "'>' after scalar dtype")
+            return ScalarParam(
+                name=name_tok.value,
+                dtype=dtype_ref,
+                span=name_tok.span.merge(gt.span),
+            )
+
+        self._diags.error(
+            "KLE0007",
+            f"Expected 'in', 'out', 'inout', or 'scalar' for parameter '{name_tok.value}', found {self.cur.value!r}.",
+            self.cur.span,
+            [
+                FixHint(
+                    summary=f"Annotate '{name_tok.value}' as `in tensor<T>[N]`, `out tensor<T>[N]`, or `scalar<f32>`."
+                )
+            ],
+        )
+        raise _ParseAbort()
+
+    def parse_type_ref(self) -> TypeRef:
+        tok = self.expect("IDENT", "type name (e.g. f32, f16, bf16, T)")
+        return TypeRef(tok.value, tok.span)
+
+    def parse_block_stmts(self) -> list[Stmt]:
+        stmts: list[Stmt] = []
+        while self.cur.kind not in ("RBRACE", "EOF"):
+            stmts.append(self.parse_stmt())
+        return stmts
+
+    def parse_stmt(self) -> Stmt:
+        self._enter_depth(self.cur.span)
+        try:
+            if self.cur.kind == "PARALLEL":
+                return self.parse_parallel_stmt()
+            if self.cur.kind == "LET":
+                return self.parse_let_stmt()
+            if self.cur.kind == "IF":
+                return self.parse_if_stmt()
+            if self.cur.kind == "IDENT" and self.peek().kind == "LBRACKET":
+                return self.parse_assign_stmt()
+
+            tok = self.cur
+            self._diags.error(
+                "KLE0008",
+                f"Unexpected token {tok.value!r} at start of statement.",
+                tok.span,
+                [
+                    FixHint(
+                        summary="Statements must start with `parallel`, `let`, `if`, or an indexed buffer assignment `out[i] = ...;`."
+                    )
+                ],
+            )
+            raise _ParseAbort()
+        finally:
+            self._leave_depth()
+
+    def parse_parallel_stmt(self) -> ParallelStmt:
+        kw = self.expect("PARALLEL", "'parallel' keyword")
+        vars_list: list[str] = []
+        var_spans: list[Span] = []
+        ranges: list[RangeExpr] = []
+
+        if self.match("LPAREN"):
+            while True:
+                vt = self.expect("IDENT", "parallel loop variable")
+                vars_list.append(vt.value)
+                var_spans.append(vt.span)
+                if not self.match("COMMA"):
+                    break
+            self.expect("RPAREN", "')' after parallel loop variables")
+            self.expect_contextual("in", "'in' keyword after parallel variables")
+            self.expect("LPAREN", "'(' before parallel ranges")
+            while True:
+                ranges.append(self.parse_range_expr())
+                if not self.match("COMMA"):
+                    break
+            self.expect("RPAREN", "')' after parallel ranges")
+        else:
+            vt = self.expect("IDENT", "parallel loop variable")
+            vars_list.append(vt.value)
+            var_spans.append(vt.span)
+            self.expect_contextual("in", "'in' keyword after parallel variable")
+            ranges.append(self.parse_range_expr())
+
+        self.expect("LBRACE", "'{' starting parallel body")
+        body = self.parse_block_stmts()
+        rbrace = self.expect("RBRACE", "'}' closing parallel body")
+        return ParallelStmt(
+            vars=tuple(vars_list),
+            var_spans=tuple(var_spans),
+            ranges=tuple(ranges),
+            body=tuple(body),
+            span=kw.span.merge(rbrace.span),
+        )
+
+    def parse_let_stmt(self) -> LetStmt:
+        kw = self.expect("LET", "'let' keyword")
+        name_tok = self.expect("IDENT", "variable name after 'let'")
+        dtype: TypeRef | None = None
+        if self.match("COLON"):
+            dtype = self.parse_type_ref()
+        self.expect("EQ", "'=' in let binding")
+        value = self.parse_expr()
+        semi = self.expect("SEMI", "';' terminating let binding", "Add ';' at the end of the `let` statement.")
+        return LetStmt(
+            name=name_tok.value,
+            name_span=name_tok.span,
+            dtype=dtype,
+            value=value,
+            span=kw.span.merge(semi.span),
+        )
+
+    def parse_assign_stmt(self) -> AssignStmt:
+        target_tok = self.expect("IDENT", "output buffer name")
+        self.expect("LBRACKET", "'[' before index expression")
+        indices = [self.parse_expr()]
+        while self.match("COMMA"):
+            indices.append(self.parse_expr())
+        self.expect("RBRACKET", "']' after index expression")
+        self.expect("EQ", "'=' in buffer assignment")
+        val = self.parse_expr()
+        semi = self.expect("SEMI", "';' terminating assignment", "Add ';' at the end of the assignment.")
+        return AssignStmt(
+            target=target_tok.value,
+            target_span=target_tok.span,
+            indices=tuple(indices),
+            value=val,
+            span=target_tok.span.merge(semi.span),
+        )
+
+    def parse_if_stmt(self) -> IfStmt:
+        kw = self.expect("IF", "'if' keyword")
+        cond = self.parse_expr()
+        self.expect("LBRACE", "'{' opening if body")
+        then_body = self.parse_block_stmts()
+        end_tok = self.expect("RBRACE", "'}' closing if body")
+        else_body: list[Stmt] = []
+        if self.match("ELSE"):
+            self.expect("LBRACE", "'{' opening else body")
+            else_body = self.parse_block_stmts()
+            end_tok = self.expect("RBRACE", "'}' closing else body")
+        return IfStmt(
+            cond=cond,
+            then_body=tuple(then_body),
+            else_body=tuple(else_body),
+            span=kw.span.merge(end_tok.span),
+        )
+
+    def parse_range_expr(self) -> RangeExpr:
+        start = self.parse_expr()
+        self.expect("DOTDOT", "'..' range operator", "Use `0..N` syntax for loop ranges.")
+        end = self.parse_expr()
+        return RangeExpr(start=start, end=end, span=start.span.merge(end.span))
+
+    def parse_expr(self) -> Expr:
+        self._enter_depth(self.cur.span)
+        try:
+            return self._parse_cmp()
+        finally:
+            self._leave_depth()
+
+    def _parse_cmp(self) -> Expr:
+        left = self._parse_add()
+        while self.cur.kind in ("EQEQ", "NEQ", "LT", "LTE", "GT", "GTE"):
+            op_tok = self.advance()
+            right = self._parse_add()
+            left = BinaryExpr(op_tok.value, left, right, left.span.merge(right.span))
+        return left
+
+    def _parse_add(self) -> Expr:
+        left = self._parse_mul()
+        while self.cur.kind in ("PLUS", "MINUS"):
+            op_tok = self.advance()
+            right = self._parse_mul()
+            left = BinaryExpr(op_tok.value, left, right, left.span.merge(right.span))
+        return left
+
+    def _parse_mul(self) -> Expr:
+        left = self._parse_unary()
+        while self.cur.kind in ("STAR", "SLASH", "PERCENT"):
+            op_tok = self.advance()
+            right = self._parse_unary()
+            left = BinaryExpr(op_tok.value, left, right, left.span.merge(right.span))
+        return left
+
+    def _parse_unary(self) -> Expr:
+        if self.cur.kind in ("MINUS", "BANG"):
+            op_tok = self.advance()
+            operand = self._parse_unary()
+            return UnaryExpr(op_tok.value, operand, op_tok.span.merge(operand.span))
+        return self._parse_primary()
+
+    def _parse_primary(self) -> Expr:
+        tok = self.cur
+
+        if tok.kind in _REDUCE_OPS:
+            return self._parse_reduce_expr()
+
+        if tok.kind == "CAST":
+            kw = self.advance()
+            self.expect("LT", "'<' after 'cast'", "Use `cast<f32>(expr)` syntax.")
+            target = self.parse_type_ref()
+            self.expect("GT", "'>' after cast target type")
+            self.expect("LPAREN", "'(' after cast<T>")
+            inner = self.parse_expr()
+            rp = self.expect("RPAREN", "')' closing cast expression")
+            return CastExpr(target, inner, kw.span.merge(rp.span))
+
+        if tok.kind == "INT":
+            self.advance()
+            return NumberLit(int(tok.value), False, tok.value, tok.span)
+
+        if tok.kind == "FLOAT":
+            self.advance()
+            return NumberLit(float(tok.value), True, tok.value, tok.span)
+
+        if tok.kind == "TRUE":
+            self.advance()
+            return BoolLit(True, tok.span)
+
+        if tok.kind == "FALSE":
+            self.advance()
+            return BoolLit(False, tok.span)
+
+        if tok.kind == "LPAREN":
+            self.advance()
+            inner = self.parse_expr()
+            self.expect("RPAREN", "')' closing parenthesized expression")
+            return inner
+
+        if tok.kind == "IDENT":
+            ident = self.advance()
+            if self.match("LPAREN"):
+                args: list[Expr] = []
+                while self.cur.kind not in ("RPAREN", "EOF"):
+                    args.append(self.parse_expr())
+                    if not self.match("COMMA"):
+                        break
+                rp = self.expect("RPAREN", "')' closing function call")
+                return CallExpr(ident.value, tuple(args), ident.span.merge(rp.span))
+            if self.match("LBRACKET"):
+                indices = [self.parse_expr()]
+                while self.match("COMMA"):
+                    indices.append(self.parse_expr())
+                rb = self.expect("RBRACKET", "']' closing tensor index")
+                return IndexExpr(ident.value, tuple(indices), ident.span.merge(rb.span))
+            return IdentExpr(ident.value, ident.span)
+
+        self._diags.error(
+            "KLE0008",
+            f"Expected expression, found {tok.value!r} ({tok.kind}).",
+            tok.span,
+            [FixHint(summary="Provide a valid value, variable, buffer read `a[i]`, or call expression.")],
+        )
+        raise _ParseAbort()
+
+    def _parse_reduce_expr(self) -> ReduceExpr:
+        kw = self.advance()
+        op_name = _REDUCE_OPS[kw.kind]
+        acc_dtype: TypeRef | None = None
+        if self.match("LT"):
+            acc_dtype = self.parse_type_ref()
+            self.expect("GT", "'>' after reduction accumulator type")
+        self.expect("LPAREN", "'(' starting reduction domain")
+        iter_tok = self.expect("IDENT", "reduction index variable")
+        self.expect_contextual("in", "'in' keyword in reduction domain")
+        rng = self.parse_range_expr()
+        self.expect("RPAREN", "')' closing reduction domain")
+        self.expect("LBRACE", "'{' opening reduction body")
+
+        stmts: list[Stmt] = []
+        while self.cur.kind == "LET":
+            stmts.append(self.parse_let_stmt())
+        yield_expr = self.parse_expr()
+        self.match("SEMI")  # tolerate optional trailing semicolon on final yield expr
+        rb = self.expect("RBRACE", "'}' closing reduction body")
+
+        return ReduceExpr(
+            op=op_name,
+            acc_dtype=acc_dtype,
+            iter_var=iter_tok.value,
+            iter_span=iter_tok.span,
+            iter_range=rng,
+            body_stmts=tuple(stmts),
+            yield_expr=yield_expr,
+            span=kw.span.merge(rb.span),
+        )
+
+
+def parse_source(source: str, filename: str = "<memory>") -> tuple[KernelDecl | None, DiagnosticBag]:
+    """Lex and parse kernel-lang source text, returning (ast, diagnostics)."""
+    diags = DiagnosticBag()
+    tokens = tokenize(source, filename, diags)
+    if diags.has_errors:
+        return None, diags
+    parser = Parser(tokens, diags)
+    ast = parser.parse_program()
+    return ast, diags

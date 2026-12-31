@@ -1,0 +1,183 @@
+"""AST node definitions for kernel-lang (.x source files)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Union
+
+from lang.diagnostics import Span
+
+
+@dataclass(frozen=True)
+class TypeParam:
+    name: str
+    constraint: str | None  # "float", "int", "any", or None
+    span: Span
+
+
+@dataclass(frozen=True)
+class TypeRef:
+    name: str
+    span: Span
+
+
+@dataclass(frozen=True)
+class DimExpr:
+    value: int | str
+    span: Span
+
+
+@dataclass(frozen=True)
+class BufferParam:
+    name: str
+    access: str  # "read" ("in"), "write" ("out"), "read_write" ("inout")
+    dtype: TypeRef
+    dims: tuple[DimExpr, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
+class ScalarParam:
+    name: str
+    dtype: TypeRef
+    span: Span
+
+
+Param = Union[BufferParam, ScalarParam]
+
+
+@dataclass(frozen=True)
+class NumberLit:
+    value: int | float
+    is_float: bool
+    raw: str
+    span: Span
+
+
+@dataclass(frozen=True)
+class BoolLit:
+    value: bool
+    span: Span
+
+
+@dataclass(frozen=True)
+class IdentExpr:
+    name: str
+    span: Span
+
+
+@dataclass(frozen=True)
+class IndexExpr:
+    target: str
+    indices: tuple[Expr, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
+class UnaryExpr:
+    op: str  # "-", "!"
+    operand: Expr
+    span: Span
+
+
+@dataclass(frozen=True)
+class BinaryExpr:
+    op: str  # "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">="
+    left: Expr
+    right: Expr
+    span: Span
+
+
+@dataclass(frozen=True)
+class CastExpr:
+    target_type: TypeRef
+    expr: Expr
+    span: Span
+
+
+@dataclass(frozen=True)
+class CallExpr:
+    callee: str
+    args: tuple[Expr, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
+class RangeExpr:
+    start: Expr
+    end: Expr
+    span: Span
+
+
+@dataclass(frozen=True)
+class ReduceExpr:
+    op: str  # "reduce_sum", "reduce_max", "reduce_min"
+    acc_dtype: TypeRef | None
+    iter_var: str
+    iter_span: Span
+    iter_range: RangeExpr
+    body_stmts: tuple[Stmt, ...]
+    yield_expr: Expr
+    span: Span
+
+
+Expr = Union[
+    NumberLit,
+    BoolLit,
+    IdentExpr,
+    IndexExpr,
+    UnaryExpr,
+    BinaryExpr,
+    CastExpr,
+    CallExpr,
+    ReduceExpr,
+]
+
+
+@dataclass(frozen=True)
+class LetStmt:
+    name: str
+    name_span: Span
+    dtype: TypeRef | None
+    value: Expr
+    span: Span
+
+
+@dataclass(frozen=True)
+class AssignStmt:
+    target: str
+    target_span: Span
+    indices: tuple[Expr, ...]
+    value: Expr
+    span: Span
+
+
+@dataclass(frozen=True)
+class IfStmt:
+    cond: Expr
+    then_body: tuple[Stmt, ...]
+    else_body: tuple[Stmt, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
+class ParallelStmt:
+    vars: tuple[str, ...]
+    var_spans: tuple[Span, ...]
+    ranges: tuple[RangeExpr, ...]
+    body: tuple[Stmt, ...]
+    span: Span
+
+
+Stmt = Union[LetStmt, AssignStmt, IfStmt, ParallelStmt]
+
+
+@dataclass(frozen=True)
+class KernelDecl:
+    name: str
+    name_span: Span
+    type_params: tuple[TypeParam, ...]
+    params: tuple[Param, ...]
+    body: tuple[Stmt, ...]
+    span: Span
+    attributes: dict[str, str | int] = field(default_factory=dict)
