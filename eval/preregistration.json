@@ -14,7 +14,7 @@
   },
   "protocol": {
     "authoring_model": {
-      "primary_model": "pinned_before_m1_eval_start",
+      "primary_model": "claude-sonnet-4-20250514",
       "candidate_default": "claude-sonnet-4-20250514",
       "temperature": 0.0,
       "top_p": 1.0,

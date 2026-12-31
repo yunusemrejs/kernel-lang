@@ -10,7 +10,7 @@
 
 ## Authoring & Logging Protocol
 
-- **Authoring model:** Pinned before M1 evaluation begins (`temperature=0.0`, `top_p=1.0`, zero web/human edits).
+- **Authoring model:** Pinned to `claude-sonnet-4-20250514` (`temperature=0.0`, `top_p=1.0`, zero web/human edits) prior to any M1 evaluation execution.
 - **Attempt budget:** Maximum **3 attempts** per task (`attempt_1`: zero-shot; `attempt_2..3`: repair from verbatim diagnostics and test receipts only).
 - **Metrics:** `pass@1` and `pass@3` across `compile`, `correctness`, and `perf`; `input_tokens`/`output_tokens`/`total_tokens`; `iterations_to_pass`; paired ABBA median diff + 95% CI + M1 Pro roofline BFU/MFU.
 - **Verbatim logging:** Mandatory append-only logging of every prompt, model response, compiler diagnostic JSON, correctness report, and benchmark trace with zero redaction or truncation.
