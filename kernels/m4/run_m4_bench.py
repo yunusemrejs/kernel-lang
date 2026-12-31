@@ -6,6 +6,7 @@ NOT the quantized 4-bit op (Q4_0 / MLX 4-bit affine quantized_matmul).
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import re
@@ -348,7 +349,9 @@ def _run_llamacpp_mul_mat_bench() -> dict[str, Any]:
         r"(\d+)\s+runs\s+-\s+([\d.]+)\s+us/run\s+-\s+([\d.]+)\s+(\w+)/run\s+-\s+([\d.]+)\s+(GFLOPS|TFLOPS)"
     )
     combined_out = (proc.stdout or "") + "\n" + (proc.stderr or "")
-    for line in combined_out.splitlines():
+    ansi_re = re.compile(r"\x1b\[[0-9;]*m")
+    for raw_line in combined_out.splitlines():
+        line = ansi_re.sub("", raw_line)
         m_re = pat.search(line)
         if m_re:
             type_a, type_b, m_g, n_g, k_g, runs, us_run, _, _, perf_val, perf_unit = m_re.groups()
@@ -486,14 +489,14 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
         at_info = summary["autotuner"][dt]
         cmp = at_info["comparison"]
         abba_dt = at_info["default_vs_tuned_abba"]
-        st = abba_dt["stats"]["arm_b_vs_arm_a"]
+        st = abba_dt["stats"]["paired_diff"]
         lines.append(
             f"| `{dt}` | `{cmp['total_grid_configs']}` | `{cmp['autotuner_unique_evals']}/{cmp['total_grid_configs']}` (`{fmt_trunc(cmp['eval_fraction_pct'], 1)}%`) | "
             f"`{cmp['default_label']}` (`#{cmp['grid_rank_of_default']}`) | "
             f"`{cmp['autotuner_label']}` (`#{cmp['grid_rank_of_autotuner']}`) | "
             f"`{cmp['grid_optimum_label']}` | **`{fmt_trunc(cmp['pct_of_grid_optimum'], 2)}%`** | "
             f"**`{fmt_trunc(cmp['gain_over_default_pct'], 2)}%`** (`{fmt_trunc(cmp['speedup_over_default'], 4)}x`) | "
-            f"`{fmt_trunc(st['pct_diff'], 2)}%` (`[{fmt_trunc(st['ci_95_low'], 2)}%, {fmt_trunc(st['ci_95_high'], 2)}%]`) | "
+            f"`{fmt_trunc(st['pct_diff'], 2)}%` (`[{fmt_trunc(st['ci_95_pct_low'], 2)}%, {fmt_trunc(st['ci_95_pct_high'], 2)}%]`) | "
             f"[`autotuner_grid_{dt}.md`](./autotuner_grid_{dt}.md) |"
         )
 
@@ -562,7 +565,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "2. **Double-Buffering vs Apple7 32 KB Threadgroup SRAM Limit:** Double buffering halves barrier synchronization frequency and overlaps DRAM loads with MMA compute, winning on `bf16` (`64x64x16_sg4x2_db` at `18,944 B`), whereas larger `BK=32` double-buffered `bf16` tiles (e.g. `64x64x32` at `35,840 B`) exceed Apple7's 32 KB SRAM limit and are rejected by compiler/config diagnostics. For `fp16`, `BK=32` single-buffered (`64x64x32_sg2x2_sb` at `9,728 B`) keeps higher threadgroup occupancy per GPU core than `64x64x32` double-buffered (`19,456 B`).",
+            "2. **Double-Buffering vs Apple7 32 KB Threadgroup SRAM Limit:** Double buffering fits cleanly for `BK=16` tiles (`64x64x16_sg2x2_db` at `10,752 B` in `fp16` -> `#5/32`, `3.92 TFLOP/s`; `64x64x16_sg4x2_db` at `18,944 B` in `bf16` -> `#4/27`, `3.20 TFLOP/s`) and halves K-loop barrier count, whereas `BK=32` double-buffered `bf16` tiles (e.g. `64x64x32` at `35,840 B`) exceed Apple7's 32 KB SRAM ceiling and are rejected by compiler/config diagnostics. In the exhaustive grid on Apple M1 Pro, single-buffered tiles with higher threadgroup occupancy per GPU core edged out double buffering (`64x64x16_sg2x2_sb` `#1/32` at `4.02 TFLOP/s` in `fp16`; `64x128x32_sg4x4_sb` `#1/27` at `3.32 TFLOP/s` in `bf16`).",
             "3. **Language Expressiveness Gap:** High-throughput GEMM scheduling choices (L2 panel swizzling, `M==1` split-K specialization, Apple7 `bf16->fp32` TG promotion, and compile-time double-buffered software pipelining) are currently controlled via `GemmTuneConfig` over the declarative `gemm_tile` / `shared` IR rather than hand-written per-thread index arithmetic in `.x`. Explicit raw 8x8 `simdgroup_load`/`simdgroup_mma`/`simdgroup_store` syntax IS supported (`gemm_simdgroup_explicit.x`) for 1-simdgroup-per-tile kernels.",
             "4. **`llama.cpp` `test-backend-ops` Activation Dtype & Shape Mismatch:** `test-backend-ops perf` runs hardcoded `(m=4096, k=14336, n=1|512)` shapes with `type_b=f32` activations rather than `fp16`/`bf16` activations on Qwen3.5-9B shapes.",
             "",
@@ -571,7 +574,7 @@ def _render_summary_md(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def run_all() -> dict[str, Any]:
+def run_all(*, reuse_autotuner: bool = False) -> dict[str, Any]:
     ensure_metal_device()
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     gemm_path = REPO_ROOT / "kernels" / "m4" / "gemm.x"
@@ -584,6 +587,32 @@ def run_all() -> dict[str, Any]:
     tuned_cfgs: dict[str, GemmTuneConfig] = {}
 
     for dt in ("fp16", "bf16"):
+        grid_json_path = RESULTS_DIR / f"autotuner_grid_{dt}.json"
+        abba_def_path = RESULTS_DIR / f"gemm_default_vs_tuned_{dt}.json"
+        if reuse_autotuner and grid_json_path.exists() and abba_def_path.exists():
+            print(f"\n=== Reusing M4 Autotuner vs Exhaustive Grid ({dt}) from {grid_json_path.name} ===", flush=True)
+            grid_payload = json.loads(grid_json_path.read_text(encoding="utf-8"))
+            cmp_res = grid_payload["comparison"]
+            best_d = grid_payload["autotuner"]["best_config"]
+            winner_cfg = GemmTuneConfig(
+                bm=best_d["bm"],
+                bn=best_d["bn"],
+                bk=best_d["bk"],
+                wm=best_d["wm"],
+                wn=best_d["wn"],
+                double_buffer=best_d["double_buffer"],
+                swizzle=best_d["swizzle"],
+                bf16_tg_fp32=best_d["bf16_tg_fp32"],
+                split_m1=best_d["split_m1"],
+            )
+            tuned_cfgs[dt] = winner_cfg
+            abba_def_vs_win = json.loads(abba_def_path.read_text(encoding="utf-8"))
+            autotuner_reports[dt] = {
+                "comparison": cmp_res,
+                "default_vs_tuned_abba": abba_def_vs_win,
+            }
+            continue
+
         print(f"\n=== M4 Autotuner vs Exhaustive Grid ({dt}, qkv M={at_m}, N={at_n}, K={at_k}) ===", flush=True)
         space = build_gemm_search_space(dt)
         a, b = make_gemm_inputs(at_m, at_n, at_k, dtype=dt, seed=42)
@@ -696,9 +725,14 @@ def run_all() -> dict[str, Any]:
         }
 
     # 2. Full Correctness Sweep (Contract v0.2 odd shapes + all 18 Qwen3.5-9B pairs)
-    print("\n=== M4 Full Correctness Suite (Odd Shapes + 18 Qwen3.5-9B Pairs) ===", flush=True)
-    corr_report = _run_correctness_all(tuned_cfgs)
-    (RESULTS_DIR / "correctness.json").write_text(json.dumps(corr_report, indent=2) + "\n", encoding="utf-8")
+    corr_json_path = RESULTS_DIR / "correctness.json"
+    if reuse_autotuner and corr_json_path.exists():
+        print("\n=== Reusing M4 Full Correctness Suite from correctness.json ===", flush=True)
+        corr_report = json.loads(corr_json_path.read_text(encoding="utf-8"))
+    else:
+        print("\n=== M4 Full Correctness Suite (Odd Shapes + 18 Qwen3.5-9B Pairs) ===", flush=True)
+        corr_report = _run_correctness_all(tuned_cfgs)
+        corr_json_path.write_text(json.dumps(corr_report, indent=2) + "\n", encoding="utf-8")
     assert corr_report["all_passed"], f"Correctness failed: {corr_report}"
     print(
         f"  Correctness PASSED: odd={corr_report['odd_checks_passed']}/{corr_report['odd_checks_total']}, "
@@ -748,7 +782,7 @@ def run_all() -> dict[str, Any]:
             )
             mlx_med = float(abba["stats"]["arm_a"]["median"])
             kl_med = float(abba["stats"]["arm_b"]["median"])
-            st_cmp = abba["stats"]["arm_b_vs_arm_a"]
+            st_cmp = abba["stats"]["paired_diff"]
             rf_mlx = _roofline(m, n, k, bpe, mlx_med)
             rf_kl = _roofline(m, n, k, bpe, kl_med)
             mem = abba["memory_report"]
@@ -764,8 +798,8 @@ def run_all() -> dict[str, Any]:
                 "mlx_median_ms": mlx_med,
                 "kl_median_ms": kl_med,
                 "pct_diff": float(st_cmp["pct_diff"]),
-                "ci_95_low": float(st_cmp["ci_95_low"]),
-                "ci_95_high": float(st_cmp["ci_95_high"]),
+                "ci_95_low": float(st_cmp["ci_95_pct_low"]),
+                "ci_95_high": float(st_cmp["ci_95_pct_high"]),
                 "mlx_tflops": rf_mlx["tflops"],
                 "mlx_mfu_pct": rf_mlx["mfu_pct"],
                 "kl_tflops": rf_kl["tflops"],
@@ -825,5 +859,33 @@ def run_all() -> dict[str, Any]:
     return summary
 
 
+def refresh_llamacpp_and_summary() -> dict[str, Any]:
+    """Re-run llama.cpp Metal MUL_MAT reference and regenerate summary.{json,md} from saved results/m4/."""
+    summary_path = RESULTS_DIR / "summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    llama_res = _run_llamacpp_mul_mat_bench()
+    (RESULTS_DIR / "llamacpp_mul_mat.json").write_text(
+        json.dumps(llama_res, indent=2) + "\n", encoding="utf-8"
+    )
+    summary["llamacpp_mul_mat"] = llama_res
+    summary["git_commit"] = get_git_commit()
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    (RESULTS_DIR / "summary.md").write_text(_render_summary_md(summary), encoding="utf-8")
+    for r in llama_res.get("results", []):
+        print(
+            f"  [llama.cpp {r['type_a_weight']}x{r['type_b_activation']} ({r['ggml_m_out']},{r['ggml_n_batch']},{r['ggml_k_inner']})] "
+            f"{r['ms_per_run']:.3f} ms | {r['tflops']:.2f} TF ({r['mfu_pct']:.1f}% MFU) | {r['gb_s']:.1f} GB/s ({r['bfu_pct']:.1f}% BFU)",
+            flush=True,
+        )
+    return summary
+
+
 if __name__ == "__main__":
-    run_all()
+    parser = argparse.ArgumentParser(description="Run M4 Dense GEMM autotuner, correctness, and ABBA benchmarks.")
+    parser.add_argument("--reuse-autotuner", action="store_true", help="Reuse existing autotuner_grid/correctness JSONs if present.")
+    parser.add_argument("--refresh-llamacpp", action="store_true", help="Refresh llama.cpp MUL_MAT results and re-render summary.{json,md}.")
+    args = parser.parse_args()
+    if args.refresh_llamacpp:
+        refresh_llamacpp_and_summary()
+    else:
+        run_all(reuse_autotuner=args.reuse_autotuner)

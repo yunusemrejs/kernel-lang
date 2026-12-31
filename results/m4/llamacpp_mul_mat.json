@@ -1,0 +1,135 @@
+{
+  "available": true,
+  "command": "/Users/pg/signal-builds/kernel-lang/tmp/llama.cpp/build_clt/bin/test-backend-ops perf -b MTL0 -o MUL_MAT -p type_a=(f16|bf16),type_b=f32,m=4096,n=(1|512),k=14336",
+  "returncode": 0,
+  "thermal_gating_disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+  "comparability_note": "llama.cpp test-backend-ops perf uses hardcoded Llama-3-8B shapes (m=4096, k=14336, n=1 and n=512; not exact Qwen3.5-9B 4096x8192 / 4096x12288 / 12288x4096) AND always multiplies F16/BF16 weights (type_a) against F32 activations (type_b=f32) producing F32 outputs, whereas MLX mx.matmul and kernel-lang dense GEMM use matched fp16/bf16 activations and outputs (with FP32 accumulation). These numbers are reported transparently as a Metal dense-MUL_MAT reference ceiling rather than a strictly identical-dtype head-to-head.",
+  "thermal_before": "nominal",
+  "thermal_after": "nominal",
+  "memory_before": {
+    "memory_pressure_free_pct": 67.0,
+    "memory_pressure_level": "normal",
+    "swap_total_mb": 6144.0,
+    "swap_used_mb": 5382.38,
+    "swap_free_mb": 761.62,
+    "timestamp_utc": "2026-12-31T22:43:48.635159Z",
+    "pressure_source": "memory_pressure"
+  },
+  "memory_after": {
+    "memory_pressure_free_pct": 69.0,
+    "memory_pressure_level": "normal",
+    "swap_total_mb": 6144.0,
+    "swap_used_mb": 5382.38,
+    "swap_free_mb": 761.62,
+    "timestamp_utc": "2026-12-31T22:43:53.883294Z",
+    "pressure_source": "memory_pressure"
+  },
+  "swap_delta_mb": 0.0,
+  "swap_growth_flagged": false,
+  "heavy_processes": [
+    {
+      "pid": 94881,
+      "rss_mb": 740.796875,
+      "comm": "Google Chrome Helper (Aperitif Renderer)"
+    },
+    {
+      "pid": 490,
+      "rss_mb": 637.171875,
+      "comm": "Google Chrome"
+    },
+    {
+      "pid": 32790,
+      "rss_mb": 600.921875,
+      "comm": "language_server"
+    },
+    {
+      "pid": 33410,
+      "rss_mb": 590.15625,
+      "comm": "Google Chrome Helper (Aperitif Renderer)"
+    },
+    {
+      "pid": 32806,
+      "rss_mb": 586.578125,
+      "comm": "Antigravity Helper (Renderer)"
+    },
+    {
+      "pid": 23047,
+      "rss_mb": 565.640625,
+      "comm": "Grok Bot Helper (Renderer)"
+    },
+    {
+      "pid": 670,
+      "rss_mb": 423.515625,
+      "comm": "Google Chrome Helper (Aperitif)"
+    },
+    {
+      "pid": 65701,
+      "rss_mb": 353.640625,
+      "comm": "Google Chrome Helper (Aperitif)"
+    },
+    {
+      "pid": 5407,
+      "rss_mb": 278.703125,
+      "comm": "agy"
+    },
+    {
+      "pid": 3768,
+      "rss_mb": 252.71875,
+      "comm": "Google Chrome Helper (Aperitif Renderer)"
+    }
+  ],
+  "results": [
+    {
+      "type_a_weight": "f16",
+      "type_b_activation": "f32",
+      "ggml_m_out": 4096,
+      "ggml_n_batch": 1,
+      "ggml_k_inner": 14336,
+      "runs": 1704,
+      "ms_per_run": 0.7591100000000001,
+      "tflops": 0.15471000000000001,
+      "mfu_pct": 2.9190566037735852,
+      "gb_s": 154.80528513654144,
+      "bfu_pct": 77.40264256827072
+    },
+    {
+      "type_a_weight": "bf16",
+      "type_b_activation": "f32",
+      "ggml_m_out": 4096,
+      "ggml_n_batch": 1,
+      "ggml_k_inner": 14336,
+      "runs": 1704,
+      "ms_per_run": 0.73995,
+      "tflops": 0.15871000000000002,
+      "mfu_pct": 2.9945283018867928,
+      "gb_s": 158.81375768633018,
+      "bfu_pct": 79.40687884316509
+    },
+    {
+      "type_a_weight": "f16",
+      "type_b_activation": "f32",
+      "ggml_m_out": 4096,
+      "ggml_n_batch": 512,
+      "ggml_k_inner": 14336,
+      "runs": 68,
+      "ms_per_run": 14.748809999999999,
+      "tflops": 4.08,
+      "mfu_pct": 76.9811320754717,
+      "gb_s": 10.522153855124584,
+      "bfu_pct": 5.261076927562292
+    },
+    {
+      "type_a_weight": "bf16",
+      "type_b_activation": "f32",
+      "ggml_m_out": 4096,
+      "ggml_n_batch": 512,
+      "ggml_k_inner": 14336,
+      "runs": 54,
+      "ms_per_run": 19.020259999999997,
+      "tflops": 3.16,
+      "mfu_pct": 59.62264150943397,
+      "gb_s": 8.159154922172464,
+      "bfu_pct": 4.079577461086232
+    }
+  ]
+}
