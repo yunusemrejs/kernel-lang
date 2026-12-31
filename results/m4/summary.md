@@ -4,6 +4,8 @@
 
 > **Explicit Scope Disclosure:** M4 benchmarks **DENSE `fp16` and `bf16` GEMMs** (`kernel-lang` 2D blocked threadgroup tiles + `simdgroup_matrix` 8x8 MMA vs native MLX `mx.matmul`), **NOT** the quantized 4-bit op (`Q4_0` / MLX 4-bit affine `quantized_matmul`).
 
+> **Performance Summary:** Across Qwen3.5-9B prefill shapes (`M=512, 2048` in `fp16` and `bf16`), **dense GEMM is 14-21% slower than MLX** (`+14.07%` to `+20.75%` paired latency diff vs `mx.matmul`, reaching `3.70–3.96 TFLOP/s` / `69.9%–74.8%` MFU in `fp16` and `3.04–3.31 TFLOP/s` / `57.4%–62.5%` MFU in `bf16`).
+
 ## 1. Scope Delivered
 
 - **Language & Compiler (`lang/ast.py`, `lang/parser.py`, `lang/ir.py`, `lang/ir_m4.py`, `lang/codegen_m4.py`, `lang/codegen_msl.py`, `lang/autotuner_m4.py`):**

@@ -75,15 +75,27 @@ M1 implements the `.x` kernel language core (lexer, parser, semantic checker, Co
 
 ---
 
+## M4 Dense GEMM Checkpoints (`results/m4/`)
+
+- **Performance Label:** **dense GEMM is 14-21% slower than MLX** across Qwen3.5-9B prefill shapes (`M=512, 2048` in `fp16`/`bf16`, `+14.07%` to `+20.75%` paired ABBA diff vs `mx.matmul`; `3.70–3.96 TFLOP/s` / `69.9%–74.8%` MFU in `fp16` and `3.04–3.31 TFLOP/s` / `57.4%–62.5%` MFU in `bf16`; `0.00 MB` swap growth; `ProcessInfo.thermalState = nominal`, with `powermetrics` GPU-frequency gating unavailable due to no passwordless sudo).
+- **Explicit Scope Disclosure:** M4 benchmarks **dense `fp16` and `bf16` GEMMs** (2D blocked threadgroup tiles + `simdgroup_matrix` 8x8 MMA vs native MLX `mx.matmul`), **not** the 4-bit quantized `quantized_matmul` op.
+- **Correctness & Autotuner:** `48/48` odd/small Contract `v0.2` shapes and `18/18` Qwen3.5-9B dense projections pass (`FP32` accumulation); the GEMM autotuner reaches `98.67%` (`fp16`, `17/32` evals) and `100.00%` (`bf16`, `15/27` evals) of the exhaustive grid optimum. Full tables, `llama.cpp` reference notes, and Apple7 hardware findings are in [`results/m4/summary.md`](./results/m4/summary.md).
+
+---
+
 ## Repository Layout & Running Tests
 
 - `lang/` — Compiler core (`lexer`, `parser`, `ast`, `ir`, `diagnostics`, `codegen_msl`, `cli`) and versioned contracts (`lang/contract/v0.1.json`, `v0.2.json`)
 - `eval/` — Day-1 pre-registered 20-task benchmark (amendment `v1.1`, `2027-01-01`, reason: no paid API key — primary model `claude-sonnet-5-5-medium` via `agy` headless), equal-length arm docs (`eval/docs/`), and `verify_doc_parity.py`
 - `harness/` — ABBA benchmark runner, Swift `ProcessInfo.thermalState` probe, memory/swap gating, exact Student-$t$ stats, Markdown/JSON reporter, and unit tests
-- `kernels/` — Native MLX Metal baselines (`kernels/baselines.py`) and M1 `.x` kernels + references (`kernels/m1/`)
+- `kernels/` — Native MLX Metal baselines (`kernels/baselines.py`) and M1–M4 `.x` kernels + references (`kernels/m1/`, `kernels/m3/`, `kernels/m4/`)
 - `model/` — `Qwen3.5-9B` download & sequential `llama.cpp` / `mlx-lm` / per-op profiling scripts
-- `results/m0/`, `results/m1/` — Raw JSON, Markdown reports, doc parity output, and terminal captures
+- `results/m0/`, `results/m1/`, `results/m2/`, `results/m3/`, `results/m4/` — Raw JSON, Markdown reports, doc parity output, and terminal captures
 
 ```bash
+# Default deterministic test suite (excludes live_gpu timing benchmarks)
 .venv/bin/pytest -v
+
+# Opt-in live Apple Silicon GPU timing tests
+.venv/bin/pytest -v -m live_gpu
 ```

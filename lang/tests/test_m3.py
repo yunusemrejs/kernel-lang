@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -362,6 +363,67 @@ def test_autotuner_escapes_non_separable_basin_and_matches_grid_optimum() -> Non
     assert tune_res["thermal_gating_disclosure"] == THERMAL_DISCLOSURE
 
 
+@pytest.mark.parametrize("dtype", ["fp32", "fp16"])
+def test_autotuner_recorded_m3_grid_matches_optimum_deterministically(dtype: str) -> None:
+    """Deterministic autotuner test driven by real recorded Apple M1 Pro M3 grid timings.
+
+    Feeds the recorded exhaustive grid table from ``results/m3/autotuner_grid_{dtype}.json``
+    into ``autotune_kernel`` and ``evaluate_exhaustive_grid`` and verifies exact grid optimum
+    recovery with zero GPU timing variance across repeated runs.
+    """
+    recorded_path = REPO_ROOT / f"results/m3/autotuner_grid_{dtype}.json"
+    payload = json.loads(recorded_path.read_text(encoding="utf-8"))
+    ranked = payload["exhaustive_grid"]["ranked_results"]
+
+    recorded_table: dict[TuneConfig, ConfigEval] = {}
+    for row in ranked:
+        c = row["config"]
+        cfg = TuneConfig(
+            tg_size=int(c["tg_size"]),
+            unroll=int(c["unroll"]),
+            tg_cache_elems=int(c["tg_cache_elems"]),
+        )
+        recorded_table[cfg] = ConfigEval(
+            config=cfg,
+            median_ms=float(row["median_ms"]),
+            mean_ms=float(row["mean_ms"]),
+            std_ms=float(row["std_ms"]),
+            trials_ms=tuple(float(t) for t in row["trials_ms"]),
+            gb_s=float(row["gb_s"]),
+            bfu_pct=float(row["bfu_pct"]),
+            correctness_passed=bool(row["correctness_passed"]),
+            max_abs_err=float(row["max_abs_err"]),
+            thermal_state=str(row["thermal_state"]),
+            discarded_thermal_trials=int(row.get("discarded_thermal_trials", 0)),
+        )
+
+    space = TuneSpace(
+        tg_sizes=(64, 128, 256, 512),
+        unrolls=(1, 4),
+        tg_cache_options=(0, 4096),
+        default_config=DEFAULT_SOFTMAX_TUNE_CONFIG,
+    )
+    assert all(cfg in recorded_table for cfg in space.all_configs())
+
+    def recorded_eval(cfg: TuneConfig, _w: int, _tr: int, _it: int) -> ConfigEval:
+        return recorded_table[cfg]
+
+    tune_res_1 = autotune_kernel(recorded_eval, space, memory_probe_fn=_mock_mem_snapshot)
+    tune_res_2 = autotune_kernel(recorded_eval, space, memory_probe_fn=_mock_mem_snapshot)
+    grid_res = evaluate_exhaustive_grid(recorded_eval, space, memory_probe_fn=_mock_mem_snapshot)
+    cmp_res = compare_autotuner_vs_grid(tune_res_1, grid_res)
+
+    assert tune_res_1["unique_configs_evaluated"] < space.size
+    assert grid_res["valid_configs"] == space.size
+    assert tune_res_1["best_config"] == grid_res["grid_optimum_config"]
+    assert tune_res_1["best_config"] == tune_res_2["best_config"]
+    assert tune_res_1["best_eval"]["median_ms"] == tune_res_2["best_eval"]["median_ms"]
+    assert cmp_res["exact_optimum_match"] is True
+    assert cmp_res["pct_of_grid_optimum"] == pytest.approx(100.0)
+    assert tune_res_1["thermal_gating_disclosure"] == THERMAL_DISCLOSURE
+
+
+@pytest.mark.live_gpu
 def test_autotuner_live_gpu_small_space_checked_against_grid() -> None:
     """End-to-end live Apple Silicon Metal autotuner checked against a 12-config grid."""
     compiled = compile_file(REPO_ROOT / "kernels/m3/softmax.x")
