@@ -65,16 +65,34 @@
     {
       "test": "bf16_256_plus_8x0.5",
       "K": 9,
+      "shape": [
+        9
+      ],
       "exact_f32": 260.0,
-      "native_mx_sum": 256.0,
-      "fp32_acc_ref": 260.0
+      "native_mx_sum": 258.0,
+      "native_mx_sum_2d_row": 256.0,
+      "shape_2d": [
+        1,
+        9
+      ],
+      "fp32_acc_ref": 260.0,
+      "note": "MLX 0.33.0 returns 258.0 on 1D shape [9] (all-reduce) and 256.0 on 2D row shape [1, 9] (axis=-1 row-reduce); both lose precision vs exact 260.0."
     },
     {
       "test": "bf16_2048_plus_31x1.0",
       "K": 32,
+      "shape": [
+        32
+      ],
       "exact_f32": 2079.0,
-      "native_mx_sum": 2048.0,
-      "fp32_acc_ref": 2080.0
+      "native_mx_sum": 2080.0,
+      "native_mx_sum_2d_row": 2048.0,
+      "shape_2d": [
+        1,
+        32
+      ],
+      "fp32_acc_ref": 2080.0,
+      "note": "MLX 0.33.0 returns 2080.0 on 1D shape [32] (all-reduce, matching fp32_acc_ref) and 2048.0 on 2D row shape [1, 32] (axis=-1 row-reduce, losing all 31x1.0 increments)."
     },
     {
       "test": "bf16_k4096_blocks_256_plus_31x0.5",

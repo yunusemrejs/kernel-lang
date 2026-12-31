@@ -70,7 +70,7 @@ M1 implements the `.x` kernel language core (lexer, parser, semantic checker, Co
 ```
 
 - **M1 Benchmark & Correctness Summary:** [`results/m1/summary.md`](./results/m1/summary.md) (`vec_add` T01 & `row_sum` T04 both `30/30` PASS across `fp32`, `fp16`, `bf16`; ABBA 25-trial Student-$t$ 95% CIs; `0.00 MB` swap growth; `ProcessInfo.thermalState = nominal`).
-- **Eval Prep (no eval executed):** `eval/preregistration.json` pins `protocol.authoring_model.primary_model = "claude-sonnet-4-20250514"`; equal-length arm docs [`eval/docs/kernel_lang_spec.md`](./eval/docs/kernel_lang_spec.md) and [`eval/docs/mlx_metal_kernel_guide.md`](./eval/docs/mlx_metal_kernel_guide.md) pass `±5%` word/token parity ([`results/m1/doc_parity.md`](./results/m1/doc_parity.md)).
+- **Eval Prep (no eval executed):** `eval/preregistration.json` (amendment `v1.1`, dated `2027-01-01`, reason: no paid API key) pins `protocol.authoring_model.primary_model = "claude-sonnet-5-5-medium"` via `agy` headless; equal-length arm docs [`eval/docs/kernel_lang_spec.md`](./eval/docs/kernel_lang_spec.md) and [`eval/docs/mlx_metal_kernel_guide.md`](./eval/docs/mlx_metal_kernel_guide.md) pass `±5%` word/token parity ([`results/m1/doc_parity.md`](./results/m1/doc_parity.md)).
 - **Odd-Shape Terminal Capture:** [`results/m1/run_odd_shape.gif`](./results/m1/run_odd_shape.gif) & [`results/m1/run_odd_shape_transcript.txt`](./results/m1/run_odd_shape_transcript.txt).
 
 ---
@@ -78,7 +78,7 @@ M1 implements the `.x` kernel language core (lexer, parser, semantic checker, Co
 ## Repository Layout & Running Tests
 
 - `lang/` — Compiler core (`lexer`, `parser`, `ast`, `ir`, `diagnostics`, `codegen_msl`, `cli`) and versioned contracts (`lang/contract/v0.1.json`, `v0.2.json`)
-- `eval/` — Day-1 pre-registered 20-task benchmark (authoring model pinned to `claude-sonnet-4-20250514`), equal-length arm docs (`eval/docs/`), and `verify_doc_parity.py`
+- `eval/` — Day-1 pre-registered 20-task benchmark (amendment `v1.1`, `2027-01-01`, reason: no paid API key — primary model `claude-sonnet-5-5-medium` via `agy` headless), equal-length arm docs (`eval/docs/`), and `verify_doc_parity.py`
 - `harness/` — ABBA benchmark runner, Swift `ProcessInfo.thermalState` probe, memory/swap gating, exact Student-$t$ stats, Markdown/JSON reporter, and unit tests
 - `kernels/` — Native MLX Metal baselines (`kernels/baselines.py`) and M1 `.x` kernels + references (`kernels/m1/`)
 - `model/` — `Qwen3.5-9B` download & sequential `llama.cpp` / `mlx-lm` / per-op profiling scripts

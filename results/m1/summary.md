@@ -11,8 +11,8 @@
      - `fp16` `[40000.0, 40000.0, -40000.0, 0...]` (exact `40000.0`) returns **`inf`** for `K = 4, 64, 4096`.
      - `fp16` `[500.0]*200 + [-500.0]*190` at `K = 4096` (exact `5000.0`, intermediate `100000 > 65504`) returns **`nan`**.
      - `fp16` `[2048.0] + [0.25]*4095` (exact `3071.75`) returns `3070.0` (FP32-acc ref returns `3072.0`).
-     - `bf16` `[256.0] + [0.5]*8` (exact `260.0`) returns **`256.0`** (bf16 ULP at `256` is `2.0`; FP32-acc ref returns `260.0`).
-     - `bf16` `[2048.0] + [1.0]*31` (exact `2079.0`) returns **`2048.0`** (FP32-acc ref returns `2080.0`).
+     - `bf16` `[256.0] + [0.5]*8` (exact `260.0`) returns **`258.0`** on 1D `[9]` (all-reduce) and **`256.0`** on 2D `[1, 9]` (`axis=-1` row-reduce; bf16 ULP at `256` is `2.0`; FP32-acc ref returns `260.0`).
+     - `bf16` `[2048.0] + [1.0]*31` (exact `2079.0`) returns **`2080.0`** on 1D `[32]` (all-reduce, matching FP32-acc ref `2080.0`) and **`2048.0`** on 2D `[1, 32]` (`axis=-1` row-reduce; bf16 ULP at `2048` is `16.0`).
      - `bf16` `K = 4096` blocks `[256.0, 0.5*31]*128` (exact `34752.0`) returns **`34560.0`** (FP32-acc ref returns `34816.0`).
      - Random unscaled `N(0, 1)` `(2048, 4096)`: native `mx.sum` **fails** Contract v0.2 tolerance (`fp16` `max_abs = 2.404e-01`; `bf16` `max_abs = 7.660e-01`), while FP32-accumulated `row_sum_fp32_acc` passes (`6.233e-02` / `4.991e-01`).
 3. **Separation of Performance Baseline vs Correctness Reference:**
