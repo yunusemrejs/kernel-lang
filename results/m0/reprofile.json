@@ -19040,5 +19040,4353 @@
       "q4_k_m_vs_mlx_8k_median_ratio": 1.1578515892972632,
       "rationale": "M1 proceeds: format-matched close-pair prefill gap (llama.cpp Q4_0 / mlx-lm 4-bit g64) is 1.375x at 1k and 1.335x at 8k \u2014 both >= 1.15x threshold under low-swap nominal-thermal re-profiling."
     }
+  },
+  "ops_m1024_noise_note": "NOISE NOTE (old ops_mlx.results.m1024): The original M=1024 MLX per-op run drifted severely on later trials (e.g., hidden_square trials: [12604.0, 23607.0, 24486.0, 20389.0, 25261.8] us, sd=5186.9 us; qkv_and_q_proj sd=5623.1 us; ffn_down sd=4497.6 us) because it ran single-dispatch inner=1 trials separated by multi-subprocess telemetry probes, allowing Apple M1 Pro GPU clocks to drop between dispatches. Old measurements are retained untouched under ops_mlx/ops_llama; corrected cross-runtime ABBA results are in ops_m1024_abba_rerun.",
+  "ops_m1024_abba_rerun": {
+    "methodology": "True cross-runtime ABBA interleaving (3 cycles of [llama.cpp Q4_0, MLX forward, MLX reverse, llama.cpp Q4_0], interleaved with 1 llama.cpp Q4_K per cycle). MLX pre-allocates all 6 shapes (~120 MB) and runs steady-state GPU warmup + batched inner dispatches per shape with zero subprocess telemetry pauses between warmup and measurement.",
+    "thermal_gating_disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no sudo).",
+    "mlx_device": "Device(gpu, 0)",
+    "import_hygiene": {
+      "repo_root_position": "tail",
+      "kernels_resolved": "/Users/pg/signal-builds/kernel-lang/.venv/lib/python3.13/site-packages/kernels/__init__.py"
+    },
+    "abba_cycles": 3,
+    "inner_batch_by_shape": {
+      "ffn_gate_up": 6,
+      "ffn_down": 6,
+      "qkv_and_q_proj": 8,
+      "hidden_square": 16,
+      "full_attn_kv": 48,
+      "linear_attn_ab": 256
+    },
+    "warmup_batch_by_shape": {
+      "ffn_gate_up": 4,
+      "ffn_down": 4,
+      "qkv_and_q_proj": 6,
+      "hidden_square": 10,
+      "full_attn_kv": 24,
+      "linear_attn_ab": 128
+    },
+    "telemetry_before": {
+      "timestamp_utc": "2026-12-31T20:50:21Z",
+      "thermal": {
+        "thermal_state": "nominal",
+        "raw_value": 0,
+        "gpu_freq_gating": "unavailable_no_sudo"
+      },
+      "gpu_freq_gating": "unavailable_no_sudo",
+      "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+      "memory_pressure": {
+        "raw": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 68%",
+        "free_pct": 68,
+        "total_bytes": 17179869184,
+        "total_pages": 1048576
+      },
+      "swapusage": {
+        "raw": "vm.swapusage: total = 7168.00M  used = 5456.75M  free = 1711.25M  (encrypted)",
+        "total_mb": 7168.0,
+        "used_mb": 5456.75,
+        "free_mb": 1711.25
+      },
+      "disk_home": {
+        "raw": "Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on\n/dev/disk3s5   460Gi   369Gi    60Gi    86%    3.6M  633M    1%   /System/Volumes/Data",
+        "filesystem": "/dev/disk3s5",
+        "size": "460Gi",
+        "used": "369Gi",
+        "avail": "60Gi",
+        "capacity": "86%",
+        "avail_gib": 60.0
+      },
+      "top_processes_rss": [
+        {
+          "pid": 32790,
+          "rss_kb": 1687376,
+          "rss_mb": 1647.8,
+          "comm": "language_server"
+        },
+        {
+          "pid": 32806,
+          "rss_kb": 628688,
+          "rss_mb": 614.0,
+          "comm": "Antigravity Helper (Renderer)"
+        },
+        {
+          "pid": 47693,
+          "rss_kb": 240640,
+          "rss_mb": 235.0,
+          "comm": "agy"
+        },
+        {
+          "pid": 490,
+          "rss_kb": 200272,
+          "rss_mb": 195.6,
+          "comm": "Google Chrome"
+        },
+        {
+          "pid": 89908,
+          "rss_kb": 139600,
+          "rss_mb": 136.3,
+          "comm": "Google Chrome Helper (Aperitif Renderer)"
+        },
+        {
+          "pid": 23008,
+          "rss_kb": 112208,
+          "rss_mb": 109.6,
+          "comm": "Grok Bot"
+        },
+        {
+          "pid": 88392,
+          "rss_kb": 92528,
+          "rss_mb": 90.4,
+          "comm": "Google Chrome Helper (Aperitif Renderer)"
+        },
+        {
+          "pid": 23047,
+          "rss_kb": 90080,
+          "rss_mb": 88.0,
+          "comm": "Grok Bot Helper (Renderer)"
+        },
+        {
+          "pid": 32749,
+          "rss_kb": 82960,
+          "rss_mb": 81.0,
+          "comm": "Antigravity"
+        }
+      ],
+      "top_processes_raw": "PID    RSS COMM\n32790 1687376 language_server\n32806 628688 Antigravity Helper (Renderer)\n47693 240640 agy\n  490 200272 Google Chrome\n89908 139600 Google Chrome Helper (Aperitif Renderer)\n23008 112208 Grok Bot\n88392  92528 Google Chrome Helper (Aperitif Renderer)\n23047  90080 Grok Bot Helper (Renderer)\n32749  82960 Antigravity"
+    },
+    "telemetry_after": {
+      "timestamp_utc": "2026-12-31T20:56:43Z",
+      "thermal": {
+        "thermal_state": "nominal",
+        "raw_value": 0,
+        "gpu_freq_gating": "unavailable_no_sudo"
+      },
+      "gpu_freq_gating": "unavailable_no_sudo",
+      "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+      "memory_pressure": {
+        "raw": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 59%",
+        "free_pct": 59,
+        "total_bytes": 17179869184,
+        "total_pages": 1048576
+      },
+      "swapusage": {
+        "raw": "vm.swapusage: total = 6144.00M  used = 4858.81M  free = 1285.19M  (encrypted)",
+        "total_mb": 6144.0,
+        "used_mb": 4858.81,
+        "free_mb": 1285.19
+      },
+      "disk_home": {
+        "raw": "Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on\n/dev/disk3s5   460Gi   369Gi    61Gi    86%    3.6M  644M    1%   /System/Volumes/Data",
+        "filesystem": "/dev/disk3s5",
+        "size": "460Gi",
+        "used": "369Gi",
+        "avail": "61Gi",
+        "capacity": "86%",
+        "avail_gib": 61.0
+      },
+      "top_processes_rss": [
+        {
+          "pid": 32790,
+          "rss_kb": 1737664,
+          "rss_mb": 1696.9,
+          "comm": "language_server"
+        },
+        {
+          "pid": 23047,
+          "rss_kb": 635568,
+          "rss_mb": 620.7,
+          "comm": "Grok Bot Helper (Renderer)"
+        },
+        {
+          "pid": 32806,
+          "rss_kb": 623040,
+          "rss_mb": 608.4,
+          "comm": "Antigravity Helper (Renderer)"
+        },
+        {
+          "pid": 490,
+          "rss_kb": 347184,
+          "rss_mb": 339.0,
+          "comm": "Google Chrome"
+        },
+        {
+          "pid": 89908,
+          "rss_kb": 331168,
+          "rss_mb": 323.4,
+          "comm": "Google Chrome Helper (Aperitif Renderer)"
+        },
+        {
+          "pid": 94881,
+          "rss_kb": 305456,
+          "rss_mb": 298.3,
+          "comm": "Google Chrome Helper (Aperitif Renderer)"
+        },
+        {
+          "pid": 47693,
+          "rss_kb": 242368,
+          "rss_mb": 236.7,
+          "comm": "agy"
+        },
+        {
+          "pid": 23008,
+          "rss_kb": 205712,
+          "rss_mb": 200.9,
+          "comm": "Grok Bot"
+        },
+        {
+          "pid": 23340,
+          "rss_kb": 165984,
+          "rss_mb": 162.1,
+          "comm": "Grok Bot Helper (Renderer)"
+        }
+      ],
+      "top_processes_raw": "PID    RSS COMM\n32790 1737664 language_server\n23047 635568 Grok Bot Helper (Renderer)\n32806 623040 Antigravity Helper (Renderer)\n  490 347184 Google Chrome\n89908 331168 Google Chrome Helper (Aperitif Renderer)\n94881 305456 Google Chrome Helper (Aperitif Renderer)\n47693 242368 agy\n23008 205712 Grok Bot\n23340 165984 Grok Bot Helper (Renderer)"
+    },
+    "telemetry_summary": {
+      "thermal_before": "nominal",
+      "thermal_after": "nominal",
+      "memory_pressure_free_pct_before": 68,
+      "memory_pressure_free_pct_after": 59,
+      "swap_used_mb_before": 5456.75,
+      "swap_used_mb_after": 4858.81,
+      "swap_delta_mb": -597.94,
+      "swap_grew": false,
+      "disk_home_avail_gib_after": 61.0,
+      "gpu_freq_gating": "unavailable_no_sudo",
+      "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+      "heavy_processes_before": [
+        {
+          "pid": 32790,
+          "rss_kb": 1687376,
+          "rss_mb": 1647.8,
+          "comm": "language_server"
+        },
+        {
+          "pid": 32806,
+          "rss_kb": 628688,
+          "rss_mb": 614.0,
+          "comm": "Antigravity Helper (Renderer)"
+        },
+        {
+          "pid": 47693,
+          "rss_kb": 240640,
+          "rss_mb": 235.0,
+          "comm": "agy"
+        },
+        {
+          "pid": 490,
+          "rss_kb": 200272,
+          "rss_mb": 195.6,
+          "comm": "Google Chrome"
+        },
+        {
+          "pid": 89908,
+          "rss_kb": 139600,
+          "rss_mb": 136.3,
+          "comm": "Google Chrome Helper (Aperitif Renderer)"
+        }
+      ],
+      "heavy_processes_after": [
+        {
+          "pid": 32790,
+          "rss_kb": 1737664,
+          "rss_mb": 1696.9,
+          "comm": "language_server"
+        },
+        {
+          "pid": 23047,
+          "rss_kb": 635568,
+          "rss_mb": 620.7,
+          "comm": "Grok Bot Helper (Renderer)"
+        },
+        {
+          "pid": 32806,
+          "rss_kb": 623040,
+          "rss_mb": 608.4,
+          "comm": "Antigravity Helper (Renderer)"
+        },
+        {
+          "pid": 490,
+          "rss_kb": 347184,
+          "rss_mb": 339.0,
+          "comm": "Google Chrome"
+        },
+        {
+          "pid": 89908,
+          "rss_kb": 331168,
+          "rss_mb": 323.4,
+          "comm": "Google Chrome Helper (Aperitif Renderer)"
+        }
+      ]
+    },
+    "swap_growth_flagged": false,
+    "mlx_qmm_m1024": {
+      "m_tokens": 1024,
+      "shapes": {
+        "ffn_gate_up": {
+          "k": 4096,
+          "n": 12288,
+          "m": 1024,
+          "ops_per_model": 64,
+          "role": "32L * (mlp.gate_proj + mlp.up_proj)",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            36612.39583258672,
+            36736.291668300204,
+            36402.72233557577,
+            37015.090167794064,
+            36185.79166747319,
+            37180.93050216945
+          ],
+          "min_us": 36185.79166747319,
+          "max_us": 37180.93050216945,
+          "spread_us": 995.1388346962631,
+          "us_per_op": {
+            "median": 36674.34375044346,
+            "mean": 36688.87036231657,
+            "stddev": 371.9162656000358,
+            "ci_95_low": 36298.56817813887,
+            "ci_95_high": 37079.17254649427,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 390.3021841776978
+          },
+          "tflops": {
+            "median": 2.810670857794028,
+            "mean": 2.809790583026364,
+            "stddev": 0.028482643231234884,
+            "ci_95_low": 2.779899882101064,
+            "ci_95_high": 2.839681283951664,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.029890700925299957
+          },
+          "si_gbs": {
+            "median": 1.6869057272323367,
+            "mean": 1.6863774047704616,
+            "stddev": 0.01709468537030911,
+            "ci_95_low": 1.6684376326900507,
+            "ci_95_high": 1.7043171768508725,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.017939772080410834
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 61865984.0,
+            "f_min_flops": 103079215104.0,
+            "achieved_gbs": 1.69,
+            "achieved_tflops": 2.8107,
+            "bfu_pct": 0.84,
+            "mfu_pct": 53.03,
+            "arithmetic_intensity": 1666.17,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "inner_batch": 6,
+              "shape_order": "forward",
+              "us_per_run": 36612.39583258672,
+              "tflops": 2.8154184603307155,
+              "si_gbs": 1.689755138748293,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "inner_batch": 6,
+              "shape_order": "reverse",
+              "us_per_run": 36736.291668300204,
+              "tflops": 2.8059232552573397,
+              "si_gbs": 1.6840563157163804,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "inner_batch": 6,
+              "shape_order": "forward",
+              "us_per_run": 36402.72233557577,
+              "tflops": 2.83163479241393,
+              "si_gbs": 1.6994878413128849,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "inner_batch": 6,
+              "shape_order": "reverse",
+              "us_per_run": 37015.090167794064,
+              "tflops": 2.784788977596136,
+              "si_gbs": 1.6713719653134358,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "inner_batch": 6,
+              "shape_order": "forward",
+              "us_per_run": 36185.79166747319,
+              "tflops": 2.8486101962681722,
+              "si_gbs": 1.7096761228416155,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "inner_batch": 6,
+              "shape_order": "reverse",
+              "us_per_run": 37180.93050216945,
+              "tflops": 2.7723678162918888,
+              "si_gbs": 1.6639170446901592,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "ffn_down": {
+          "k": 12288,
+          "n": 4096,
+          "m": 1024,
+          "ops_per_model": 32,
+          "role": "32L * mlp.down_proj",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            36423.10417005016,
+            37219.79849797208,
+            36801.31949658971,
+            37452.888835105114,
+            36456.49300112078,
+            37710.70150348047
+          ],
+          "min_us": 36423.10417005016,
+          "max_us": 37710.70150348047,
+          "spread_us": 1287.5973334303126,
+          "us_per_op": {
+            "median": 37010.558997280896,
+            "mean": 37010.717584053054,
+            "stddev": 533.9493801766267,
+            "ci_95_low": 36450.37207459533,
+            "ci_95_high": 37571.06309351078,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 560.3455094577215
+          },
+          "tflops": {
+            "median": 2.7852189384869224,
+            "mean": 2.7856006572893115,
+            "stddev": 0.04014948550635395,
+            "ci_95_low": 2.7434663562754564,
+            "ci_95_high": 2.8277349583031666,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.04213430101385504
+          },
+          "si_gbs": {
+            "median": 1.671630018826583,
+            "mean": 1.671859118449599,
+            "stddev": 0.024096879525501238,
+            "ci_95_low": 1.6465709942652582,
+            "ci_95_high": 1.6971472426339398,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.02528812418434079
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 61865984.0,
+            "f_min_flops": 103079215104.0,
+            "achieved_gbs": 1.67,
+            "achieved_tflops": 2.7851,
+            "bfu_pct": 0.84,
+            "mfu_pct": 52.55,
+            "arithmetic_intensity": 1666.17,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "inner_batch": 6,
+              "shape_order": "forward",
+              "us_per_run": 36423.10417005016,
+              "tflops": 2.830050251146896,
+              "si_gbs": 1.698536832862008,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "inner_batch": 6,
+              "shape_order": "reverse",
+              "us_per_run": 37219.79849797208,
+              "tflops": 2.7694726802353937,
+              "si_gbs": 1.6621794447213565,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "inner_batch": 6,
+              "shape_order": "forward",
+              "us_per_run": 36801.31949658971,
+              "tflops": 2.800965196738451,
+              "si_gbs": 1.6810805929318096,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "inner_batch": 6,
+              "shape_order": "reverse",
+              "us_per_run": 37452.888835105114,
+              "tflops": 2.7522366981577777,
+              "si_gbs": 1.6518347696056,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "inner_batch": 6,
+              "shape_order": "forward",
+              "us_per_run": 36456.49300112078,
+              "tflops": 2.827458337828354,
+              "si_gbs": 1.6969812208239023,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "inner_batch": 6,
+              "shape_order": "reverse",
+              "us_per_run": 37710.70150348047,
+              "tflops": 2.7334207796289975,
+              "si_gbs": 1.640541849752918,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "qkv_and_q_proj": {
+          "k": 4096,
+          "n": 8192,
+          "m": 1024,
+          "ops_per_model": 32,
+          "role": "24L linear_attn.in_proj_qkv + 8L full_attn.q_proj",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            24371.536375838332,
+            24528.36974771344,
+            24301.807374286,
+            24802.90099992999,
+            24135.369749274105,
+            24900.95825123717
+          ],
+          "min_us": 24135.369749274105,
+          "max_us": 24900.95825123717,
+          "spread_us": 765.5885019630659,
+          "us_per_op": {
+            "median": 24449.953061775886,
+            "mean": 24506.823749713174,
+            "stddev": 297.24751826812036,
+            "ci_95_low": 24194.881610171975,
+            "ci_95_high": 24818.765889254373,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 311.9421395411977
+          },
+          "tflops": {
+            "median": 2.81064685243354,
+            "mean": 2.804438657933962,
+            "stddev": 0.03394130723668054,
+            "ci_95_low": 2.7688194404551303,
+            "ci_95_high": 2.840057875412794,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.03561921747883199
+          },
+          "si_gbs": {
+            "median": 1.801256832919444,
+            "mean": 1.7972781926456662,
+            "stddev": 0.021751936400460633,
+            "ci_95_low": 1.7744509353502722,
+            "ci_95_high": 1.8201054499410603,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.022827257295394122
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 44040192.0,
+            "f_min_flops": 68719476736.0,
+            "achieved_gbs": 1.8,
+            "achieved_tflops": 2.8106,
+            "bfu_pct": 0.9,
+            "mfu_pct": 53.03,
+            "arithmetic_intensity": 1560.38,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "inner_batch": 8,
+              "shape_order": "forward",
+              "us_per_run": 24371.536375838332,
+              "tflops": 2.819661250577855,
+              "si_gbs": 1.807033882511443,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "inner_batch": 8,
+              "shape_order": "reverse",
+              "us_per_run": 24528.36974771344,
+              "tflops": 2.8016324542892255,
+              "si_gbs": 1.7954797833274454,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "inner_batch": 8,
+              "shape_order": "forward",
+              "us_per_run": 24301.807374286,
+              "tflops": 2.8277516843752455,
+              "si_gbs": 1.8122187918664598,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "inner_batch": 8,
+              "shape_order": "reverse",
+              "us_per_run": 24802.90099992999,
+              "tflops": 2.7706225467816843,
+              "si_gbs": 1.7756064905522266,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "inner_batch": 8,
+              "shape_order": "forward",
+              "us_per_run": 24135.369749274105,
+              "tflops": 2.847251873490225,
+              "si_gbs": 1.8247158613066017,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "inner_batch": 8,
+              "shape_order": "reverse",
+              "us_per_run": 24900.95825123717,
+              "tflops": 2.7597121380895357,
+              "si_gbs": 1.768614346309822,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "hidden_square": {
+          "k": 4096,
+          "n": 4096,
+          "m": 1024,
+          "ops_per_model": 56,
+          "role": "24L linear_attn.(in_proj_z + out_proj) + 8L full_attn.o_proj",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            12153.236937592737,
+            12261.518249943038,
+            12092.875000234926,
+            12399.557312164688,
+            12037.833375870832,
+            12384.195311824442
+          ],
+          "min_us": 12037.833375870832,
+          "max_us": 12399.557312164688,
+          "spread_us": 361.72393629385624,
+          "us_per_op": {
+            "median": 12207.377593767887,
+            "mean": 12221.536031271777,
+            "stddev": 151.46833894695084,
+            "ci_95_low": 12062.579758065001,
+            "ci_95_high": 12380.492304478552,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 158.95627320677494
+          },
+          "tflops": {
+            "median": 2.814725273316929,
+            "mean": 2.811768739231084,
+            "stddev": 0.03481686237568933,
+            "ci_95_low": 2.7752306829846822,
+            "ci_95_high": 2.848306795477486,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.03653805624640189
+          },
+          "si_gbs": {
+            "median": 2.1474649607215337,
+            "mean": 2.145209304222934,
+            "stddev": 0.026563157940436694,
+            "ci_95_low": 2.1173329795720535,
+            "ci_95_high": 2.1730856288738143,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.027876324650880233
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 26214400.0,
+            "f_min_flops": 34359738368.0,
+            "achieved_gbs": 2.15,
+            "achieved_tflops": 2.8147,
+            "bfu_pct": 1.07,
+            "mfu_pct": 53.11,
+            "arithmetic_intensity": 1310.72,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "inner_batch": 16,
+              "shape_order": "forward",
+              "us_per_run": 12153.236937592737,
+              "tflops": 2.82720879584907,
+              "si_gbs": 2.156989132575279,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "inner_batch": 16,
+              "shape_order": "reverse",
+              "us_per_run": 12261.518249943038,
+              "tflops": 2.8022417507847877,
+              "si_gbs": 2.1379407888677884,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "inner_batch": 16,
+              "shape_order": "forward",
+              "us_per_run": 12092.875000234926,
+              "tflops": 2.8413208907999548,
+              "si_gbs": 2.1677558065795552,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "inner_batch": 16,
+              "shape_order": "reverse",
+              "us_per_run": 12399.557312164688,
+              "tflops": 2.771045570658486,
+              "si_gbs": 2.114139992262639,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "inner_batch": 16,
+              "shape_order": "forward",
+              "us_per_run": 12037.833375870832,
+              "tflops": 2.8543125075042313,
+              "si_gbs": 2.1776676235231256,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "inner_batch": 16,
+              "shape_order": "reverse",
+              "us_per_run": 12384.195311824442,
+              "tflops": 2.774482919789975,
+              "si_gbs": 2.116762481529217,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "full_attn_kv": {
+          "k": 4096,
+          "n": 1024,
+          "m": 1024,
+          "ops_per_model": 16,
+          "role": "8L * (full_attn.k_proj + full_attn.v_proj)",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            3056.7109376230896,
+            3040.9088540181983,
+            3080.4531246152087,
+            3063.056416673741,
+            3033.566833134197,
+            3062.6666666648816
+          ],
+          "min_us": 3033.566833134197,
+          "max_us": 3080.4531246152087,
+          "spread_us": 46.88629148101154,
+          "us_per_op": {
+            "median": 3059.6888021439854,
+            "mean": 3056.2271387882192,
+            "stddev": 16.872334200953123,
+            "ci_95_low": 3038.5207099495033,
+            "ci_95_high": 3073.933567626935,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 17.706428838716114
+          },
+          "tflops": {
+            "median": 2.8074563408640336,
+            "mean": 2.810704964174713,
+            "stddev": 0.015518990551518218,
+            "ci_95_low": 2.7944187823947404,
+            "ci_95_high": 2.8269911459546853,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.01628618177997223
+          },
+          "si_gbs": {
+            "median": 4.198161642527394,
+            "mean": 4.203019508195829,
+            "stddev": 0.023206498322277884,
+            "ci_95_low": 4.178665781779244,
+            "ci_95_high": 4.227373234612414,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.024353726416584738
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 12845056.0,
+            "f_min_flops": 8589934592.0,
+            "achieved_gbs": 4.2,
+            "achieved_tflops": 2.8075,
+            "bfu_pct": 2.1,
+            "mfu_pct": 52.97,
+            "arithmetic_intensity": 668.73,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "inner_batch": 48,
+              "shape_order": "forward",
+              "us_per_run": 3056.7109376230896,
+              "tflops": 2.810188718295871,
+              "si_gbs": 4.2022475340728045,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "inner_batch": 48,
+              "shape_order": "reverse",
+              "us_per_run": 3040.9088540181983,
+              "tflops": 2.8247918646589576,
+              "si_gbs": 4.224084514413114,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "inner_batch": 48,
+              "shape_order": "forward",
+              "us_per_run": 3080.4531246152087,
+              "tflops": 2.7885295586417995,
+              "si_gbs": 4.169859264326421,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "inner_batch": 48,
+              "shape_order": "reverse",
+              "us_per_run": 3063.056416673741,
+              "tflops": 2.8043670842106305,
+              "si_gbs": 4.193542087595242,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "inner_batch": 48,
+              "shape_order": "forward",
+              "us_per_run": 3033.566833134197,
+              "tflops": 2.831628595808821,
+              "si_gbs": 4.234307897785408,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "inner_batch": 48,
+              "shape_order": "reverse",
+              "us_per_run": 3062.6666666648816,
+              "tflops": 2.8047239634321963,
+              "si_gbs": 4.194075750981983,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "linear_attn_ab": {
+          "k": 4096,
+          "n": 32,
+          "m": 1024,
+          "ops_per_model": 48,
+          "role": "24L * (linear_attn.in_proj_a + linear_attn.in_proj_b)",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            131.48388666195387,
+            125.73388676173636,
+            151.83121877271333,
+            128.6036796273038,
+            148.07942579864175,
+            125.71566014685231
+          ],
+          "min_us": 125.71566014685231,
+          "max_us": 151.83121877271333,
+          "spread_us": 26.115558625861013,
+          "us_per_op": {
+            "median": 130.04378314462883,
+            "mean": 135.24129296153356,
+            "stddev": 11.656309529234584,
+            "ci_95_low": 123.00874631189562,
+            "ci_95_high": 147.47383961117148,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 12.232546649637936
+          },
+          "tflops": {
+            "median": 2.064446086213984,
+            "mean": 1.9966443618313947,
+            "stddev": 0.16411722144898838,
+            "ci_95_low": 1.824413900522125,
+            "ci_95_high": 2.1688748231406647,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.1722304613092698
+          },
+          "si_gbs": {
+            "median": 65.58497240444207,
+            "mean": 63.4309930623316,
+            "stddev": 5.213806992443756,
+            "ci_95_low": 57.95943818492224,
+            "ci_95_high": 68.90254793974097,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 5.471554877409361
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 8527872.0,
+            "f_min_flops": 268435456.0,
+            "achieved_gbs": 65.58,
+            "achieved_tflops": 2.0642,
+            "bfu_pct": 32.79,
+            "mfu_pct": 38.95,
+            "arithmetic_intensity": 31.48,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "inner_batch": 256,
+              "shape_order": "forward",
+              "us_per_run": 131.48388666195387,
+              "tflops": 2.041584431483606,
+              "si_gbs": 64.85868509443463,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "inner_batch": 256,
+              "shape_order": "reverse",
+              "us_per_run": 125.73388676173636,
+              "tflops": 2.1349491605924884,
+              "si_gbs": 67.8247703911371,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "inner_batch": 256,
+              "shape_order": "forward",
+              "us_per_run": 151.83121877271333,
+              "tflops": 1.7679859133702909,
+              "si_gbs": 56.1667888128196,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "inner_batch": 256,
+              "shape_order": "reverse",
+              "us_per_run": 128.6036796273038,
+              "tflops": 2.0873077409443623,
+              "si_gbs": 66.3112597144495,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "inner_batch": 256,
+              "shape_order": "forward",
+              "us_per_run": 148.07942579864175,
+              "tflops": 1.8127802329880605,
+              "si_gbs": 57.58985054139926,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "inner_batch": 256,
+              "shape_order": "reverse",
+              "us_per_run": 125.71566014685231,
+              "tflops": 2.13525869160956,
+              "si_gbs": 67.83460381974952,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        }
+      },
+      "weighted_32L_summary": {
+        "total_ms": 5052.704653594446,
+        "total_us": 5052704.653594446,
+        "effective_tflops": 2.8042599124459486,
+        "effective_mfu_pct": 52.910564385772616,
+        "effective_gbs": 1.866581644207261
+      }
+    },
+    "llama_q4_0_m1024": {
+      "m_tokens": 1024,
+      "shapes": {
+        "ffn_gate_up": {
+          "k": 4096,
+          "n": 12288,
+          "m": 1024,
+          "ops_per_model": 64,
+          "role": "32L * (mlp.gate_proj + mlp.up_proj)",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            24544.94,
+            24545.21,
+            25004.24,
+            25053.94,
+            24852.33,
+            25421.26
+          ],
+          "min_us": 24544.94,
+          "max_us": 25421.26,
+          "spread_us": 876.3199999999997,
+          "us_per_op": {
+            "median": 24928.285000000003,
+            "mean": 24903.653333333332,
+            "stddev": 334.7869126275198,
+            "ci_95_low": 24552.31601545127,
+            "ci_95_high": 25254.990651215394,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 351.3373178820617
+          },
+          "tflops": {
+            "median": 4.135068741570322,
+            "mean": 4.139741500744258,
+            "stddev": 0.0554616246062406,
+            "ci_95_low": 4.0815380952359375,
+            "ci_95_high": 4.197944906252579,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.058203405508320885
+          },
+          "si_gbs": {
+            "median": 3.8278325956512376,
+            "mean": 3.832158168210119,
+            "stddev": 0.05134081867643146,
+            "ci_95_low": 3.7782792833096344,
+            "ci_95_high": 3.8860370531106034,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.05387888490048447
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 95420416.0,
+            "f_min_flops": 103079215104.0,
+            "achieved_gbs": 3.83,
+            "achieved_tflops": 4.135,
+            "bfu_pct": 1.91,
+            "mfu_pct": 78.02,
+            "arithmetic_intensity": 1080.26,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 361,
+              "us_per_run": 24544.94,
+              "tflops": 4.199611614613848,
+              "si_gbs": 3.88757992482361,
+              "reported_gib_s": 3.62,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 361,
+              "us_per_run": 24545.21,
+              "tflops": 4.199565418425836,
+              "si_gbs": 3.8875371610183826,
+              "reported_gib_s": 3.62,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 361,
+              "us_per_run": 25004.24,
+              "tflops": 4.122469433344105,
+              "si_gbs": 3.8161694176667638,
+              "reported_gib_s": 3.55,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "runs": 361,
+              "us_per_run": 25053.94,
+              "tflops": 4.114291608585317,
+              "si_gbs": 3.8085992063523744,
+              "reported_gib_s": 3.55,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "runs": 361,
+              "us_per_run": 24852.33,
+              "tflops": 4.147668049796538,
+              "si_gbs": 3.8394957736357114,
+              "reported_gib_s": 3.58,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "runs": 361,
+              "us_per_run": 25421.26,
+              "tflops": 4.054842879699906,
+              "si_gbs": 3.7535675257638688,
+              "reported_gib_s": 3.5,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "ffn_down": {
+          "k": 12288,
+          "n": 4096,
+          "m": 1024,
+          "ops_per_model": 32,
+          "role": "32L * mlp.down_proj",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            25353.63,
+            25388.02,
+            26440.19,
+            25755.59,
+            25832.15,
+            25834.36
+          ],
+          "min_us": 25353.63,
+          "max_us": 26440.19,
+          "spread_us": 1086.5599999999977,
+          "us_per_op": {
+            "median": 25793.870000000003,
+            "mean": 25767.323333333334,
+            "stddev": 394.1057792860517,
+            "ci_95_low": 25353.734682661572,
+            "ci_95_high": 26180.911984005095,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 413.58865067176254
+          },
+          "tflops": {
+            "median": 3.996276717445647,
+            "mean": 4.001158266472075,
+            "stddev": 0.060671493694034205,
+            "ci_95_low": 3.937487438663831,
+            "ci_95_high": 4.064829094280319,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.06367082780824386
+          },
+          "si_gbs": {
+            "median": 3.6993528369909043,
+            "mean": 3.7038716862890504,
+            "stddev": 0.05616359381263335,
+            "ci_95_low": 3.6449316092774313,
+            "ci_95_high": 3.7628117633006695,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.05894007701161893
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 95420416.0,
+            "f_min_flops": 103079215104.0,
+            "achieved_gbs": 3.7,
+            "achieved_tflops": 3.9963,
+            "bfu_pct": 1.85,
+            "mfu_pct": 75.4,
+            "arithmetic_intensity": 1080.26,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 361,
+              "us_per_run": 25353.63,
+              "tflops": 4.065659043852892,
+              "si_gbs": 3.763580047511934,
+              "reported_gib_s": 3.51,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 361,
+              "us_per_run": 25388.02,
+              "tflops": 4.060151800100992,
+              "si_gbs": 3.7584819926878894,
+              "reported_gib_s": 3.5,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 361,
+              "us_per_run": 26440.19,
+              "tflops": 3.8985807251763323,
+              "si_gbs": 3.6089156696680322,
+              "reported_gib_s": 3.36,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "runs": 361,
+              "us_per_run": 25755.59,
+              "tflops": 4.0022074859865375,
+              "si_gbs": 3.7048429486569714,
+              "reported_gib_s": 3.45,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "runs": 361,
+              "us_per_run": 25832.15,
+              "tflops": 3.9903459489047557,
+              "si_gbs": 3.6938627253248373,
+              "reported_gib_s": 3.44,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "runs": 361,
+              "us_per_run": 25834.36,
+              "tflops": 3.9900045948109413,
+              "si_gbs": 3.69354673388464,
+              "reported_gib_s": 3.44,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "qkv_and_q_proj": {
+          "k": 4096,
+          "n": 8192,
+          "m": 1024,
+          "ops_per_model": 32,
+          "role": "24L linear_attn.in_proj_qkv + 8L full_attn.q_proj",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            16358.99,
+            16362.62,
+            16673.19,
+            16629.13,
+            16735.3,
+            16599.67
+          ],
+          "min_us": 16358.99,
+          "max_us": 16735.3,
+          "spread_us": 376.3099999999995,
+          "us_per_op": {
+            "median": 16614.4,
+            "mean": 16559.816666666666,
+            "stddev": 160.78458553812462,
+            "ci_95_low": 16391.083592257055,
+            "ci_95_high": 16728.549741076276,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 168.73307440961216
+          },
+          "tflops": {
+            "median": 4.1361427888606,
+            "mean": 4.150100135755508,
+            "stddev": 0.040457094276814716,
+            "ci_95_low": 4.1076430191347875,
+            "ci_95_high": 4.192557252376229,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.042457116620721144
+          },
+          "si_gbs": {
+            "median": 4.16542700294189,
+            "mean": 4.179483168943231,
+            "stddev": 0.04074353366500479,
+            "ci_95_low": 4.136725452619873,
+            "ci_95_high": 4.222240885266589,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.042757716323357814
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 69206016.0,
+            "f_min_flops": 68719476736.0,
+            "achieved_gbs": 4.17,
+            "achieved_tflops": 4.1361,
+            "bfu_pct": 2.08,
+            "mfu_pct": 78.04,
+            "arithmetic_intensity": 992.97,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 497,
+              "us_per_run": 16358.99,
+              "tflops": 4.200716348380921,
+              "si_gbs": 4.230457748308423,
+              "reported_gib_s": 3.94,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 497,
+              "us_per_run": 16362.62,
+              "tflops": 4.199784431588584,
+              "si_gbs": 4.22951923347239,
+              "reported_gib_s": 3.94,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 497,
+              "us_per_run": 16673.19,
+              "tflops": 4.121555427365729,
+              "si_gbs": 4.150736361787997,
+              "reported_gib_s": 3.87,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "runs": 497,
+              "us_per_run": 16629.13,
+              "tflops": 4.132475766080367,
+              "si_gbs": 4.161734017353885,
+              "reported_gib_s": 3.88,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "runs": 497,
+              "us_per_run": 16735.3,
+              "tflops": 4.1062590294766155,
+              "si_gbs": 4.135331664206797,
+              "reported_gib_s": 3.85,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "runs": 497,
+              "us_per_run": 16599.67,
+              "tflops": 4.139809811640834,
+              "si_gbs": 4.169119988529894,
+              "reported_gib_s": 3.88,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "hidden_square": {
+          "k": 4096,
+          "n": 4096,
+          "m": 1024,
+          "ops_per_model": 56,
+          "role": "24L linear_attn.(in_proj_z + out_proj) + 8L full_attn.o_proj",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            8197.85,
+            8202.21,
+            8407.1,
+            8343.58,
+            8604.08,
+            8358.32
+          ],
+          "min_us": 8197.85,
+          "max_us": 8604.08,
+          "spread_us": 406.22999999999956,
+          "us_per_op": {
+            "median": 8350.95,
+            "mean": 8352.19,
+            "stddev": 150.25992493010247,
+            "ci_95_low": 8194.501879530257,
+            "ci_95_high": 8509.878120469744,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 157.6881204697444
+          },
+          "tflops": {
+            "median": 4.114473817910699,
+            "mean": 4.114959330724303,
+            "stddev": 0.07335373055758414,
+            "ci_95_low": 4.037979311557847,
+            "ci_95_high": 4.191939349890759,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.0769800191664558
+          },
+          "si_gbs": {
+            "median": 5.1481148234356295,
+            "mean": 5.148722307119642,
+            "stddev": 0.09178170632510178,
+            "ci_95_low": 5.052403313411614,
+            "ci_95_high": 5.24504130082767,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.09631899370802835
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 42991616.0,
+            "f_min_flops": 34359738368.0,
+            "achieved_gbs": 5.15,
+            "achieved_tflops": 4.1145,
+            "bfu_pct": 2.57,
+            "mfu_pct": 77.63,
+            "arithmetic_intensity": 799.22,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 800,
+              "us_per_run": 8197.85,
+              "tflops": 4.191310937379923,
+              "si_gbs": 5.24425501808401,
+              "reported_gib_s": 4.88,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 800,
+              "us_per_run": 8202.21,
+              "tflops": 4.189082987146149,
+              "si_gbs": 5.241467360625978,
+              "reported_gib_s": 4.88,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 800,
+              "us_per_run": 8407.1,
+              "tflops": 4.086990563690214,
+              "si_gbs": 5.11372720676571,
+              "reported_gib_s": 4.76,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "runs": 800,
+              "us_per_run": 8343.58,
+              "tflops": 4.118104982273796,
+              "si_gbs": 5.152658211463185,
+              "reported_gib_s": 4.8,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "runs": 800,
+              "us_per_run": 8604.08,
+              "tflops": 3.9934238603081327,
+              "si_gbs": 4.996654610370894,
+              "reported_gib_s": 4.65,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "runs": 800,
+              "us_per_run": 8358.32,
+              "tflops": 4.1108426535476035,
+              "si_gbs": 5.143571435408074,
+              "reported_gib_s": 4.79,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "full_attn_kv": {
+          "k": 4096,
+          "n": 1024,
+          "m": 1024,
+          "ops_per_model": 16,
+          "role": "8L * (full_attn.k_proj + full_attn.v_proj)",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            2087.45,
+            2087.55,
+            2146.35,
+            2122.72,
+            2119.38,
+            2127.67
+          ],
+          "min_us": 2087.45,
+          "max_us": 2146.35,
+          "spread_us": 58.90000000000009,
+          "us_per_op": {
+            "median": 2121.05,
+            "mean": 2115.1866666666665,
+            "stddev": 23.385594426198907,
+            "ci_95_low": 2090.6449904156607,
+            "ci_95_high": 2139.7283429176723,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 24.54167625100597
+          },
+          "tflops": {
+            "median": 4.04985262818894,
+            "mean": 4.061490814910619,
+            "stddev": 0.04498446664289968,
+            "ci_95_low": 4.014282512373848,
+            "ci_95_high": 4.10869911744739,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.047208302536770906
+          },
+          "si_gbs": {
+            "median": 10.99966076381884,
+            "mean": 11.03127082907242,
+            "stddev": 0.1221807107915668,
+            "ci_95_low": 10.903050036659927,
+            "ci_95_high": 11.159491621484914,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.1282207924124939
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 23330816.0,
+            "f_min_flops": 8589934592.0,
+            "achieved_gbs": 11.0,
+            "achieved_tflops": 4.0499,
+            "bfu_pct": 5.5,
+            "mfu_pct": 76.41,
+            "arithmetic_intensity": 368.18,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 1473,
+              "us_per_run": 2087.45,
+              "tflops": 4.115037290474024,
+              "si_gbs": 11.176706507940311,
+              "reported_gib_s": 10.41,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 1473,
+              "us_per_run": 2087.55,
+              "tflops": 4.114840167660655,
+              "si_gbs": 11.17617110967402,
+              "reported_gib_s": 10.41,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 1473,
+              "us_per_run": 2146.35,
+              "tflops": 4.0021126992335825,
+              "si_gbs": 10.869996039788479,
+              "reported_gib_s": 10.12,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "runs": 1473,
+              "us_per_run": 2122.72,
+              "tflops": 4.046663993367001,
+              "si_gbs": 10.991000226124973,
+              "reported_gib_s": 10.24,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "runs": 1473,
+              "us_per_run": 2119.38,
+              "tflops": 4.05304126301088,
+              "si_gbs": 11.008321301512707,
+              "reported_gib_s": 10.25,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "runs": 1473,
+              "us_per_run": 2127.67,
+              "tflops": 4.037249475717569,
+              "si_gbs": 10.965429789394031,
+              "reported_gib_s": 10.21,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "linear_attn_ab": {
+          "k": 4096,
+          "n": 32,
+          "m": 1024,
+          "ops_per_model": 48,
+          "role": "24L * (linear_attn.in_proj_a + linear_attn.in_proj_b)",
+          "used_clean_only": true,
+          "n_clean": 6,
+          "n_flagged": 0,
+          "trial_us": [
+            198.5,
+            202.34,
+            205.19,
+            201.63,
+            203.41,
+            201.34
+          ],
+          "min_us": 198.5,
+          "max_us": 205.19,
+          "spread_us": 6.689999999999998,
+          "us_per_op": {
+            "median": 201.985,
+            "mean": 202.06833333333336,
+            "stddev": 2.239387565087085,
+            "ci_95_low": 199.7182402109911,
+            "ci_95_high": 204.41842645567561,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 2.3500931223422716
+          },
+          "tflops": {
+            "median": 1.328991188458327,
+            "mean": 1.3285753551465143,
+            "stddev": 0.014764963400506073,
+            "ci_95_low": 1.3130804763322634,
+            "ci_95_high": 1.344070233960765,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.015494878814250856
+          },
+          "si_gbs": {
+            "median": 84.07588908917577,
+            "mean": 84.04958225154797,
+            "stddev": 0.9340749856338194,
+            "ci_95_low": 83.06933067128851,
+            "ci_95_high": 85.02983383180744,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 6,
+            "t_crit_95": 2.57058183563631,
+            "ci_95_half_width": 0.980251580259458
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 16982016.0,
+            "f_min_flops": 268435456.0,
+            "achieved_gbs": 84.08,
+            "achieved_tflops": 1.329,
+            "bfu_pct": 42.04,
+            "mfu_pct": 25.08,
+            "arithmetic_intensity": 15.81,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "memory"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 6072,
+              "us_per_run": 198.5,
+              "tflops": 1.352319677581864,
+              "si_gbs": 85.55171788413098,
+              "reported_gib_s": 79.68,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 6072,
+              "us_per_run": 202.34,
+              "tflops": 1.3266554116833054,
+              "si_gbs": 83.92812098448157,
+              "reported_gib_s": 78.16,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 6072,
+              "us_per_run": 205.19,
+              "tflops": 1.3082287440908427,
+              "si_gbs": 82.76239582825674,
+              "reported_gib_s": 77.08,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 3,
+              "runs": 6072,
+              "us_per_run": 201.63,
+              "tflops": 1.3313269652333484,
+              "si_gbs": 84.22365719386997,
+              "reported_gib_s": 78.44,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 4,
+              "runs": 6072,
+              "us_per_run": 203.41,
+              "tflops": 1.3196767907182538,
+              "si_gbs": 83.48663290890322,
+              "reported_gib_s": 77.75,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 5,
+              "runs": 6072,
+              "us_per_run": 201.34,
+              "tflops": 1.333244541571471,
+              "si_gbs": 84.34496870964539,
+              "reported_gib_s": 78.55,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        }
+      },
+      "weighted_32L_summary": {
+        "total_ms": 3463.76016,
+        "total_us": 3463760.1599999997,
+        "effective_tflops": 4.090669230834966,
+        "effective_mfu_pct": 77.18243831764087,
+        "effective_gbs": 4.322156291560326
+      }
+    },
+    "llama_q4_k_m1024": {
+      "m_tokens": 1024,
+      "shapes": {
+        "ffn_gate_up": {
+          "k": 4096,
+          "n": 12288,
+          "m": 1024,
+          "ops_per_model": 64,
+          "role": "32L * (mlp.gate_proj + mlp.up_proj)",
+          "used_clean_only": true,
+          "n_clean": 3,
+          "n_flagged": 0,
+          "trial_us": [
+            28117.61,
+            28545.31,
+            28510.99
+          ],
+          "min_us": 28117.61,
+          "max_us": 28545.31,
+          "spread_us": 427.7000000000007,
+          "us_per_op": {
+            "median": 28510.99,
+            "mean": 28391.303333333333,
+            "stddev": 237.64573661930814,
+            "ci_95_low": 27800.958596960623,
+            "ci_95_high": 28981.648069706043,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 590.3447363727099
+          },
+          "tflops": {
+            "median": 3.6154204082004866,
+            "mean": 3.6308320071384714,
+            "stddev": 0.03053557178664834,
+            "ci_95_low": 3.554977441713399,
+            "ci_95_high": 3.706686572563544,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.07585456542507257
+          },
+          "si_gbs": {
+            "median": 3.346794201113325,
+            "mean": 3.361060716243499,
+            "stddev": 0.028266774826914563,
+            "ci_95_low": 3.2908421549064055,
+            "ci_95_high": 3.4312792775805923,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.07021856133709341
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 95420416.0,
+            "f_min_flops": 103079215104.0,
+            "achieved_gbs": 3.35,
+            "achieved_tflops": 3.6154,
+            "bfu_pct": 1.67,
+            "mfu_pct": 68.22,
+            "arithmetic_intensity": 1080.26,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 361,
+              "us_per_run": 28117.61,
+              "tflops": 3.6660020216512,
+              "si_gbs": 3.393617594098503,
+              "reported_gib_s": 3.16,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 361,
+              "us_per_run": 28545.31,
+              "tflops": 3.611073591563728,
+              "si_gbs": 3.3427703535186692,
+              "reported_gib_s": 3.11,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 361,
+              "us_per_run": 28510.99,
+              "tflops": 3.6154204082004866,
+              "si_gbs": 3.346794201113325,
+              "reported_gib_s": 3.12,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "ffn_down": {
+          "k": 12288,
+          "n": 4096,
+          "m": 1024,
+          "ops_per_model": 32,
+          "role": "32L * mlp.down_proj",
+          "used_clean_only": true,
+          "n_clean": 3,
+          "n_flagged": 0,
+          "trial_us": [
+            29764.01,
+            30253.58,
+            30308.71
+          ],
+          "min_us": 29764.01,
+          "max_us": 30308.71,
+          "spread_us": 544.7000000000007,
+          "us_per_op": {
+            "median": 30253.58,
+            "mean": 30108.766666666666,
+            "stddev": 299.83778720056944,
+            "ci_95_low": 29363.92831207396,
+            "ci_95_high": 30853.605021259373,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 744.8383545927052
+          },
+          "tflops": {
+            "median": 3.4071741296071405,
+            "mean": 3.423789145462068,
+            "stddev": 0.03428554308482234,
+            "ci_95_low": 3.33861913491722,
+            "ci_95_high": 3.5089591560069158,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.08517001054484796
+          },
+          "si_gbs": {
+            "median": 3.1540206481348654,
+            "mean": 3.169401166148358,
+            "stddev": 0.03173812276935639,
+            "ci_95_low": 3.0905592984768377,
+            "ci_95_high": 3.248243033819878,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.07884186767152006
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 95420416.0,
+            "f_min_flops": 103079215104.0,
+            "achieved_gbs": 3.15,
+            "achieved_tflops": 3.4072,
+            "bfu_pct": 1.58,
+            "mfu_pct": 64.29,
+            "arithmetic_intensity": 1080.26,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 361,
+              "us_per_run": 29764.01,
+              "tflops": 3.4632166534012057,
+              "si_gbs": 3.2058992051138273,
+              "reported_gib_s": 2.99,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 361,
+              "us_per_run": 30253.58,
+              "tflops": 3.4071741296071405,
+              "si_gbs": 3.1540206481348654,
+              "reported_gib_s": 2.94,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 361,
+              "us_per_run": 30308.71,
+              "tflops": 3.4009766533778576,
+              "si_gbs": 3.148283645196381,
+              "reported_gib_s": 2.93,
+              "kb_per_run": 93184,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "qkv_and_q_proj": {
+          "k": 4096,
+          "n": 8192,
+          "m": 1024,
+          "ops_per_model": 32,
+          "role": "24L linear_attn.in_proj_qkv + 8L full_attn.q_proj",
+          "used_clean_only": true,
+          "n_clean": 3,
+          "n_flagged": 0,
+          "trial_us": [
+            18747.63,
+            19022.38,
+            19018.1
+          ],
+          "min_us": 18747.63,
+          "max_us": 19022.38,
+          "spread_us": 274.75,
+          "us_per_op": {
+            "median": 19018.1,
+            "mean": 18929.37,
+            "stddev": 157.40600465039375,
+            "ci_95_low": 18538.35180779201,
+            "ci_95_high": 19320.38819220799,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 391.01819220799115
+          },
+          "tflops": {
+            "median": 3.6133723524431995,
+            "mean": 3.630477927188847,
+            "stddev": 0.03033452877052353,
+            "ci_95_low": 3.555122780301814,
+            "ci_95_high": 3.70583307407588,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.0753551468870329
+          },
+          "si_gbs": {
+            "median": 3.6389553109932127,
+            "mean": 3.6561819945444314,
+            "stddev": 0.03054929960410357,
+            "ci_95_low": 3.580293327330318,
+            "ci_95_high": 3.7320706617585446,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.07588866721411314
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 69206016.0,
+            "f_min_flops": 68719476736.0,
+            "achieved_gbs": 3.64,
+            "achieved_tflops": 3.6134,
+            "bfu_pct": 1.82,
+            "mfu_pct": 68.18,
+            "arithmetic_intensity": 992.97,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 497,
+              "us_per_run": 18747.63,
+              "tflops": 3.665502078716083,
+              "si_gbs": 3.6914541198007425,
+              "reported_gib_s": 3.44,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 497,
+              "us_per_run": 19022.38,
+              "tflops": 3.6125593504072575,
+              "si_gbs": 3.6381365528393403,
+              "reported_gib_s": 3.39,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 497,
+              "us_per_run": 19018.1,
+              "tflops": 3.6133723524431995,
+              "si_gbs": 3.6389553109932127,
+              "reported_gib_s": 3.39,
+              "kb_per_run": 67584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "hidden_square": {
+          "k": 4096,
+          "n": 4096,
+          "m": 1024,
+          "ops_per_model": 56,
+          "role": "24L linear_attn.(in_proj_z + out_proj) + 8L full_attn.o_proj",
+          "used_clean_only": true,
+          "n_clean": 3,
+          "n_flagged": 0,
+          "trial_us": [
+            9704.5,
+            9555.68,
+            9561.42
+          ],
+          "min_us": 9555.68,
+          "max_us": 9704.5,
+          "spread_us": 148.8199999999997,
+          "us_per_op": {
+            "median": 9561.42,
+            "mean": 9607.199999999999,
+            "stddev": 84.31313302208608,
+            "ci_95_low": 9397.754566664013,
+            "ci_95_high": 9816.645433335985,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 209.4454333359862
+          },
+          "tflops": {
+            "median": 3.593581117449082,
+            "mean": 3.576639795255083,
+            "stddev": 0.031231312638177897,
+            "ci_95_low": 3.4990569137431202,
+            "ci_95_high": 3.6542226767670454,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.07758288151196244
+          },
+          "si_gbs": {
+            "median": 4.496363092511364,
+            "mean": 4.475165759443921,
+            "stddev": 0.03907726495865817,
+            "ci_95_low": 4.378092451888058,
+            "ci_95_high": 4.572239066999783,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.09707330755586249
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 42991616.0,
+            "f_min_flops": 34359738368.0,
+            "achieved_gbs": 4.5,
+            "achieved_tflops": 3.5936,
+            "bfu_pct": 2.25,
+            "mfu_pct": 67.8,
+            "arithmetic_intensity": 799.22,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 800,
+              "us_per_run": 9704.5,
+              "tflops": 3.5405985231593595,
+              "si_gbs": 4.4300701736307895,
+              "reported_gib_s": 4.13,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 800,
+              "us_per_run": 9555.68,
+              "tflops": 3.595739745156807,
+              "si_gbs": 4.499064012189608,
+              "reported_gib_s": 4.19,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 800,
+              "us_per_run": 9561.42,
+              "tflops": 3.593581117449082,
+              "si_gbs": 4.496363092511364,
+              "reported_gib_s": 4.19,
+              "kb_per_run": 41984,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "full_attn_kv": {
+          "k": 4096,
+          "n": 1024,
+          "m": 1024,
+          "ops_per_model": 16,
+          "role": "8L * (full_attn.k_proj + full_attn.v_proj)",
+          "used_clean_only": true,
+          "n_clean": 3,
+          "n_flagged": 0,
+          "trial_us": [
+            2621.63,
+            2445.28,
+            2446.38
+          ],
+          "min_us": 2445.28,
+          "max_us": 2621.63,
+          "spread_us": 176.3499999999999,
+          "us_per_op": {
+            "median": 2446.38,
+            "mean": 2504.4300000000003,
+            "stddev": 101.49966748714004,
+            "ci_95_low": 2252.290848265077,
+            "ci_95_high": 2756.5691517349237,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 252.13915173492353
+          },
+          "tflops": {
+            "median": 3.5112838528764945,
+            "mean": 3.433569920261538,
+            "stddev": 0.13597469321188094,
+            "ci_95_low": 3.095790057010223,
+            "ci_95_high": 3.771349783512853,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.3377798632513152
+          },
+          "si_gbs": {
+            "median": 9.53687325762964,
+            "mean": 9.325797207741603,
+            "stddev": 0.3693160307573673,
+            "ci_95_low": 8.408365328183281,
+            "ci_95_high": 10.243229087299925,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.9174318795583214
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 23330816.0,
+            "f_min_flops": 8589934592.0,
+            "achieved_gbs": 9.54,
+            "achieved_tflops": 3.5113,
+            "bfu_pct": 4.77,
+            "mfu_pct": 66.25,
+            "arithmetic_intensity": 368.18,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "compute"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 1473,
+              "us_per_run": 2621.63,
+              "tflops": 3.2765625172125743,
+              "si_gbs": 8.899354981442844,
+              "reported_gib_s": 8.29,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 1473,
+              "us_per_run": 2445.28,
+              "tflops": 3.5128633906955438,
+              "si_gbs": 9.541163384152325,
+              "reported_gib_s": 8.89,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 1473,
+              "us_per_run": 2446.38,
+              "tflops": 3.5112838528764945,
+              "si_gbs": 9.53687325762964,
+              "reported_gib_s": 8.88,
+              "kb_per_run": 22784,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        },
+        "linear_attn_ab": {
+          "k": 4096,
+          "n": 32,
+          "m": 1024,
+          "ops_per_model": 48,
+          "role": "24L * (linear_attn.in_proj_a + linear_attn.in_proj_b)",
+          "used_clean_only": true,
+          "n_clean": 3,
+          "n_flagged": 0,
+          "trial_us": [
+            242.14,
+            241.66,
+            240.46
+          ],
+          "min_us": 240.46,
+          "max_us": 242.14,
+          "spread_us": 1.6799999999999784,
+          "us_per_op": {
+            "median": 241.66,
+            "mean": 241.42,
+            "stddev": 0.8653323061113468,
+            "ci_95_low": 239.2703953851929,
+            "ci_95_high": 243.56960461480708,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 2.149604614807078
+          },
+          "tflops": {
+            "median": 1.1107980468426717,
+            "mean": 1.1119118480151111,
+            "stddev": 0.003990982192190499,
+            "ci_95_low": 1.1019976986445668,
+            "ci_95_high": 1.1218259973856555,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.009914149370544427
+          },
+          "si_gbs": {
+            "median": 70.27234958205743,
+            "mean": 70.3428119181923,
+            "stddev": 0.2524812647830515,
+            "ci_95_low": 69.7156136868343,
+            "ci_95_high": 70.97001014955029,
+            "pct_diff": 0.0,
+            "ci_method": "student_t_95_mean",
+            "n": 3,
+            "t_crit_95": 4.302652729749464,
+            "ci_95_half_width": 0.627198231357999
+          },
+          "roofline_at_median": {
+            "m_min_bytes": 16982016.0,
+            "f_min_flops": 268435456.0,
+            "achieved_gbs": 70.27,
+            "achieved_tflops": 1.1108,
+            "bfu_pct": 35.14,
+            "mfu_pct": 20.96,
+            "arithmetic_intensity": 15.81,
+            "ridge_point_flops_per_byte": 26.5,
+            "bound": "memory"
+          },
+          "clean_trials": [
+            {
+              "trial": 0,
+              "runs": 6072,
+              "us_per_run": 242.14,
+              "tflops": 1.1085960849095566,
+              "si_gbs": 70.1330469976047,
+              "reported_gib_s": 65.32,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 1,
+              "runs": 6072,
+              "us_per_run": 241.66,
+              "tflops": 1.1107980468426717,
+              "si_gbs": 70.27234958205743,
+              "reported_gib_s": 65.45,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            },
+            {
+              "trial": 2,
+              "runs": 6072,
+              "us_per_run": 240.46,
+              "tflops": 1.116341412293105,
+              "si_gbs": 70.62303917491475,
+              "reported_gib_s": 65.77,
+              "kb_per_run": 16584,
+              "flags": {
+                "flagged": false,
+                "swap_flag": false,
+                "thermal_flag": false,
+                "swap_threshold_mb": 64.0,
+                "reasons": []
+              }
+            }
+          ],
+          "flagged_trials": []
+        }
+      },
+      "weighted_32L_summary": {
+        "total_ms": 3987.5784000000003,
+        "total_us": 3987578.4000000004,
+        "effective_tflops": 3.553308722282175,
+        "effective_mfu_pct": 67.04356079777689,
+        "effective_gbs": 3.754387065593494
+      }
+    },
+    "schedule_log": [
+      {
+        "cycle": 1,
+        "slot": "Q4_0",
+        "runtime": "llama_Q4_0",
+        "trial": 0,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 62,
+          "memory_pressure_free_pct_after": 66,
+          "swap_used_mb_before": 5456.75,
+          "swap_used_mb_after": 5456.75,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 60.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1687376,
+              "rss_mb": 1647.8,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 628688,
+              "rss_mb": 614.0,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 240640,
+              "rss_mb": 235.0,
+              "comm": "agy"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 200272,
+              "rss_mb": 195.6,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 139600,
+              "rss_mb": 136.3,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1723552,
+              "rss_mb": 1683.2,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 633440,
+              "rss_mb": 618.6,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 256672,
+              "rss_mb": 250.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 242544,
+              "rss_mb": 236.9,
+              "comm": "agy"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 140384,
+              "rss_mb": 137.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 1,
+        "slot": "MLX_FWD",
+        "runtime": "mlx_4bit_g64",
+        "trial": 0,
+        "shape_order": "forward",
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 66,
+          "memory_pressure_free_pct_after": 57,
+          "swap_used_mb_before": 5456.75,
+          "swap_used_mb_after": 5456.75,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 60.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1723552,
+              "rss_mb": 1683.2,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 633440,
+              "rss_mb": 618.6,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 256672,
+              "rss_mb": 250.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 242544,
+              "rss_mb": 236.9,
+              "comm": "agy"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 140384,
+              "rss_mb": 137.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1723584,
+              "rss_mb": 1683.2,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 633440,
+              "rss_mb": 618.6,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 256704,
+              "rss_mb": 250.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 242544,
+              "rss_mb": 236.9,
+              "comm": "agy"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 140384,
+              "rss_mb": 137.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 1,
+        "slot": "MLX_REV",
+        "runtime": "mlx_4bit_g64",
+        "trial": 1,
+        "shape_order": "reverse",
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 57,
+          "memory_pressure_free_pct_after": 57,
+          "swap_used_mb_before": 5456.75,
+          "swap_used_mb_after": 5456.75,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 60.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1723584,
+              "rss_mb": 1683.2,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 633440,
+              "rss_mb": 618.6,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 256704,
+              "rss_mb": 250.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 242544,
+              "rss_mb": 236.9,
+              "comm": "agy"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 140384,
+              "rss_mb": 137.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1723584,
+              "rss_mb": 1683.2,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 633440,
+              "rss_mb": 618.6,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 256704,
+              "rss_mb": 250.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 242544,
+              "rss_mb": 236.9,
+              "comm": "agy"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 140384,
+              "rss_mb": 137.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 1,
+        "slot": "Q4_0",
+        "runtime": "llama_Q4_0",
+        "trial": 1,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 57,
+          "memory_pressure_free_pct_after": 58,
+          "swap_used_mb_before": 5456.75,
+          "swap_used_mb_after": 5456.75,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 60.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1723584,
+              "rss_mb": 1683.2,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 633440,
+              "rss_mb": 618.6,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 256704,
+              "rss_mb": 250.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 242544,
+              "rss_mb": 236.9,
+              "comm": "agy"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 140384,
+              "rss_mb": 137.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1723584,
+              "rss_mb": 1683.2,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 636224,
+              "rss_mb": 621.3,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 294672,
+              "rss_mb": 287.8,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 242496,
+              "rss_mb": 236.8,
+              "comm": "agy"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 148448,
+              "rss_mb": 145.0,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 1,
+        "slot": "Q4_K",
+        "runtime": "llama_Q4_K",
+        "trial": 0,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 58,
+          "memory_pressure_free_pct_after": 54,
+          "swap_used_mb_before": 5456.75,
+          "swap_used_mb_after": 4986.81,
+          "swap_delta_mb": -469.94,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1723584,
+              "rss_mb": 1683.2,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 636224,
+              "rss_mb": 621.3,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 294672,
+              "rss_mb": 287.8,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 47693,
+              "rss_kb": 242576,
+              "rss_mb": 236.9,
+              "comm": "agy"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 148448,
+              "rss_mb": 145.0,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1761392,
+              "rss_mb": 1720.1,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 587280,
+              "rss_mb": 573.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 412400,
+              "rss_mb": 402.7,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 321232,
+              "rss_mb": 313.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 289584,
+              "rss_mb": 282.8,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 2,
+        "slot": "Q4_0",
+        "runtime": "llama_Q4_0",
+        "trial": 2,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 54,
+          "memory_pressure_free_pct_after": 58,
+          "swap_used_mb_before": 4986.81,
+          "swap_used_mb_after": 4898.81,
+          "swap_delta_mb": -88.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1761392,
+              "rss_mb": 1720.1,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 587280,
+              "rss_mb": 573.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 413008,
+              "rss_mb": 403.3,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 321248,
+              "rss_mb": 313.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 289584,
+              "rss_mb": 282.8,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1767264,
+              "rss_mb": 1725.8,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 619696,
+              "rss_mb": 605.2,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 607216,
+              "rss_mb": 593.0,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 58187,
+              "rss_kb": 340720,
+              "rss_mb": 332.7,
+              "comm": "python"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 333344,
+              "rss_mb": 325.5,
+              "comm": "Google Chrome"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 2,
+        "slot": "MLX_FWD",
+        "runtime": "mlx_4bit_g64",
+        "trial": 2,
+        "shape_order": "forward",
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 58,
+          "memory_pressure_free_pct_after": 56,
+          "swap_used_mb_before": 4898.81,
+          "swap_used_mb_after": 4898.81,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1767264,
+              "rss_mb": 1725.8,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 619696,
+              "rss_mb": 605.2,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 607248,
+              "rss_mb": 593.0,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 58187,
+              "rss_kb": 340736,
+              "rss_mb": 332.8,
+              "comm": "python"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 333344,
+              "rss_mb": 325.5,
+              "comm": "Google Chrome"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1767392,
+              "rss_mb": 1726.0,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 619696,
+              "rss_mb": 605.2,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 608512,
+              "rss_mb": 594.2,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 333520,
+              "rss_mb": 325.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 270256,
+              "rss_mb": 263.9,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 2,
+        "slot": "MLX_REV",
+        "runtime": "mlx_4bit_g64",
+        "trial": 3,
+        "shape_order": "reverse",
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 56,
+          "memory_pressure_free_pct_after": 56,
+          "swap_used_mb_before": 4898.81,
+          "swap_used_mb_after": 4898.81,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1767392,
+              "rss_mb": 1726.0,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 619696,
+              "rss_mb": 605.2,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 608528,
+              "rss_mb": 594.3,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 333520,
+              "rss_mb": 325.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 270256,
+              "rss_mb": 263.9,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1767760,
+              "rss_mb": 1726.3,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 620272,
+              "rss_mb": 605.7,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 608624,
+              "rss_mb": 594.4,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 333552,
+              "rss_mb": 325.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 270256,
+              "rss_mb": 263.9,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 2,
+        "slot": "Q4_0",
+        "runtime": "llama_Q4_0",
+        "trial": 3,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 56,
+          "memory_pressure_free_pct_after": 56,
+          "swap_used_mb_before": 4898.81,
+          "swap_used_mb_after": 4890.81,
+          "swap_delta_mb": -8.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1767760,
+              "rss_mb": 1726.3,
+              "comm": "language_server"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 620272,
+              "rss_mb": 605.7,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 608624,
+              "rss_mb": 594.4,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 333552,
+              "rss_mb": 325.7,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 270256,
+              "rss_mb": 263.9,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1727904,
+              "rss_mb": 1687.4,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 626496,
+              "rss_mb": 611.8,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 593440,
+              "rss_mb": 579.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 295184,
+              "rss_mb": 288.3,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 287328,
+              "rss_mb": 280.6,
+              "comm": "Google Chrome"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 2,
+        "slot": "Q4_K",
+        "runtime": "llama_Q4_K",
+        "trial": 1,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 56,
+          "memory_pressure_free_pct_after": 58,
+          "swap_used_mb_before": 4890.81,
+          "swap_used_mb_after": 4882.81,
+          "swap_delta_mb": -8.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1727904,
+              "rss_mb": 1687.4,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 626496,
+              "rss_mb": 611.8,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 593440,
+              "rss_mb": 579.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 295184,
+              "rss_mb": 288.3,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 287328,
+              "rss_mb": 280.6,
+              "comm": "Google Chrome"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1729664,
+              "rss_mb": 1689.1,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 641808,
+              "rss_mb": 626.8,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 612512,
+              "rss_mb": 598.2,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 295952,
+              "rss_mb": 289.0,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 288528,
+              "rss_mb": 281.8,
+              "comm": "Google Chrome"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 3,
+        "slot": "Q4_0",
+        "runtime": "llama_Q4_0",
+        "trial": 4,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 58,
+          "memory_pressure_free_pct_after": 58,
+          "swap_used_mb_before": 4882.81,
+          "swap_used_mb_after": 4866.81,
+          "swap_delta_mb": -16.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1729664,
+              "rss_mb": 1689.1,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 641808,
+              "rss_mb": 626.8,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 612512,
+              "rss_mb": 598.2,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 295952,
+              "rss_mb": 289.0,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 288528,
+              "rss_mb": 281.8,
+              "comm": "Google Chrome"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1730032,
+              "rss_mb": 1689.5,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 642432,
+              "rss_mb": 627.4,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 631328,
+              "rss_mb": 616.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 296064,
+              "rss_mb": 289.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 289312,
+              "rss_mb": 282.5,
+              "comm": "Google Chrome"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 3,
+        "slot": "MLX_FWD",
+        "runtime": "mlx_4bit_g64",
+        "trial": 4,
+        "shape_order": "forward",
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 58,
+          "memory_pressure_free_pct_after": 56,
+          "swap_used_mb_before": 4866.81,
+          "swap_used_mb_after": 4866.81,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1730032,
+              "rss_mb": 1689.5,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 642432,
+              "rss_mb": 627.4,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 631328,
+              "rss_mb": 616.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 296064,
+              "rss_mb": 289.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 289312,
+              "rss_mb": 282.5,
+              "comm": "Google Chrome"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1730400,
+              "rss_mb": 1689.8,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 642432,
+              "rss_mb": 627.4,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 631328,
+              "rss_mb": 616.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 296064,
+              "rss_mb": 289.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 289328,
+              "rss_mb": 282.5,
+              "comm": "Google Chrome"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 3,
+        "slot": "MLX_REV",
+        "runtime": "mlx_4bit_g64",
+        "trial": 5,
+        "shape_order": "reverse",
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 56,
+          "memory_pressure_free_pct_after": 56,
+          "swap_used_mb_before": 4866.81,
+          "swap_used_mb_after": 4866.81,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1730400,
+              "rss_mb": 1689.8,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 642432,
+              "rss_mb": 627.4,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 631328,
+              "rss_mb": 616.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 296064,
+              "rss_mb": 289.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 289328,
+              "rss_mb": 282.5,
+              "comm": "Google Chrome"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1730400,
+              "rss_mb": 1689.8,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 641152,
+              "rss_mb": 626.1,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 631328,
+              "rss_mb": 616.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 296064,
+              "rss_mb": 289.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 289344,
+              "rss_mb": 282.6,
+              "comm": "Google Chrome"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 3,
+        "slot": "Q4_0",
+        "runtime": "llama_Q4_0",
+        "trial": 5,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 56,
+          "memory_pressure_free_pct_after": 56,
+          "swap_used_mb_before": 4866.81,
+          "swap_used_mb_after": 4866.81,
+          "swap_delta_mb": 0.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1730400,
+              "rss_mb": 1689.8,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 641152,
+              "rss_mb": 626.1,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 631328,
+              "rss_mb": 616.5,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 296064,
+              "rss_mb": 289.1,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 289344,
+              "rss_mb": 282.6,
+              "comm": "Google Chrome"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1737728,
+              "rss_mb": 1697.0,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 641264,
+              "rss_mb": 626.2,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 620864,
+              "rss_mb": 606.3,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 321312,
+              "rss_mb": 313.8,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 297648,
+              "rss_mb": 290.7,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      },
+      {
+        "cycle": 3,
+        "slot": "Q4_K",
+        "runtime": "llama_Q4_K",
+        "trial": 2,
+        "parsed_count": 6,
+        "telemetry_summary": {
+          "thermal_before": "nominal",
+          "thermal_after": "nominal",
+          "memory_pressure_free_pct_before": 56,
+          "memory_pressure_free_pct_after": 59,
+          "swap_used_mb_before": 4866.81,
+          "swap_used_mb_after": 4858.81,
+          "swap_delta_mb": -8.0,
+          "swap_grew": false,
+          "disk_home_avail_gib_after": 61.0,
+          "gpu_freq_gating": "unavailable_no_sudo",
+          "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+          "heavy_processes_before": [
+            {
+              "pid": 32790,
+              "rss_kb": 1737728,
+              "rss_mb": 1697.0,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 641264,
+              "rss_mb": 626.2,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 620864,
+              "rss_mb": 606.3,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 321312,
+              "rss_mb": 313.8,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 94881,
+              "rss_kb": 297648,
+              "rss_mb": 290.7,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ],
+          "heavy_processes_after": [
+            {
+              "pid": 32790,
+              "rss_kb": 1737664,
+              "rss_mb": 1696.9,
+              "comm": "language_server"
+            },
+            {
+              "pid": 23047,
+              "rss_kb": 635568,
+              "rss_mb": 620.7,
+              "comm": "Grok Bot Helper (Renderer)"
+            },
+            {
+              "pid": 32806,
+              "rss_kb": 623040,
+              "rss_mb": 608.4,
+              "comm": "Antigravity Helper (Renderer)"
+            },
+            {
+              "pid": 490,
+              "rss_kb": 347184,
+              "rss_mb": 339.0,
+              "comm": "Google Chrome"
+            },
+            {
+              "pid": 89908,
+              "rss_kb": 331168,
+              "rss_mb": 323.4,
+              "comm": "Google Chrome Helper (Aperitif Renderer)"
+            }
+          ]
+        },
+        "flags": {
+          "flagged": false,
+          "swap_flag": false,
+          "thermal_flag": false,
+          "swap_threshold_mb": 64.0,
+          "reasons": []
+        }
+      }
+    ]
   }
 }

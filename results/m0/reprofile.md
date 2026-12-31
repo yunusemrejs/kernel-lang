@@ -147,7 +147,9 @@ Each cell shows **median tok/s** (`sd`, Student-t **95% CI** `[low, high]`, `n` 
 
 All three formats have identical per-tensor weight density (`4.50 bpw`: `Q4_0`=18B/32, `Q4_K`=144B/256, `MLX 4-bit affine g=64`=36B/64). `llama.cpp` uses `F32` activations/outputs; MLX uses `bfloat16` activations/outputs. M1 Pro peak: `5.3 TFLOP/s` FP16/BF16, `200 GB/s` DRAM.
 
-### Token Count `M = 1024`
+### Token Count `M = 1024` *(Original Sequential Run — Retained with Noise Note)*
+
+> **Noise Note (Original `M = 1024` MLX Run):** In the original run below, MLX `quantized_matmul` drifted on later trials (`hidden_square` trials: `[12604.0, 23607.0, 24486.0, 20389.0, 25261.8] us`, sd `5186.9 us`; `qkv_and_q_proj` sd `5623.1 us`; `ffn_down` sd `4497.6 us`) because `inner=1` single dispatches were separated by multi-subprocess telemetry captures, letting GPU clocks drop between trials. The original table is retained below untouched; see the corrected cross-runtime ABBA `M = 1024` table immediately following it.
 
 | Projection Shape (`K → N`, ops/model) | `llama.cpp Q4_0` (`us/op` / `TFLOP/s` / `GB/s`) | `llama.cpp Q4_K` (`us/op` / `TFLOP/s` / `GB/s`) | `MLX 4-bit g64` (`us/op`, 95% CI / `TFLOP/s` / `GB/s`) | Ratio (`MLX us / Q4_0 us`) | Ratio (`MLX us / Q4_K us`) |
 | --- | --- | --- | --- | ---: | ---: |
@@ -158,6 +160,49 @@ All three formats have identical per-tensor weight density (`4.50 bpw`: `Q4_0`=1
 | `full_attn_kv` (`4096→1024`, `×16`) | `2086.8 us` (sd `1.2`) · `4.116 TF/s` · `11.17 GB/s` | `2397.1 us` (sd `0.9`) · `3.583 TF/s` · `9.73 GB/s` | `4319.5 us` (`[3383.3, 4815.9]`) · `1.988 TF/s` · `2.97 GB/s` | **`2.069x`** | **`1.801x`** |
 | `linear_attn_ab` (`4096→32`, `×48`) | `200.5 us` (sd `1.6`) · `1.338 TF/s` · `84.68 GB/s` | `235.7 us` (sd `0.8`) · `1.138 TF/s` · `72.02 GB/s` | `283.2 us` (`[202.8, 358.2]`) · `0.947 TF/s` · `30.10 GB/s` | **`1.412x`** | **`1.201x`** |
 | **Weighted 32-Layer Total (`248` ops)** | **`3417.71 ms`** · `4.145 TF/s` (`78.22%` MFU) | **`3935.43 ms`** · `3.600 TF/s` (`67.93%` MFU) | **`6398.19 ms`** · `2.214 TF/s` (`41.78%` MFU) | **`1.872x`** | **`1.625x`** |
+
+### Token Count `M = 1024` — Re-Run (Cross-Runtime ABBA Interleaved, Steady-State Warmup)
+
+> **Methodology:** True cross-runtime ABBA interleaving (3 cycles of [llama.cpp Q4_0, MLX forward, MLX reverse, llama.cpp Q4_0], interleaved with 1 llama.cpp Q4_K per cycle). MLX pre-allocates all 6 shapes (~120 MB) and runs steady-state GPU warmup + batched inner dispatches per shape with zero subprocess telemetry pauses between warmup and measurement.
+>
+> **Telemetry (Before → After):** Thermal `nominal → nominal` (`ProcessInfo.thermalState` only; GPU-frequency gating via `powermetrics` unavailable, no sudo) | `memory_pressure -Q` free `68% → 59%` | `sysctl vm.swapusage` used `5456.75 MB → 4858.81 MB` (Δ `-597.94 MB`, `swap_growth_flagged = False`, `0/15` flagged trials).
+
+#### New Interleaved `M = 1024` Table (`llama.cpp` `Q4_0` `n=6`, `llama.cpp` `Q4_K` `n=3`, `MLX 4-bit g64` `n=6`)
+
+| Projection Shape (`K → N`, ops/model) | `llama.cpp Q4_0` (`us/op`, sd, 95% CI / `TF/s`) | `llama.cpp Q4_K` (`us/op`, sd, 95% CI / `TF/s`) | `MLX 4-bit g64` (`us/op`, sd, 95% CI / `TF/s`) | Ratio (`MLX / Q4_0`) | Ratio (`MLX / Q4_K`) | Δ MLX Med vs Old Drifted |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `ffn_gate_up` (`4096→12288`, `×64`) | `24928.2 us` (sd `334.7`, CI `[24552.3, 25254.9]`) · `4.135 TF/s` | `28510.9 us` (sd `237.6`, CI `[27800.9, 28981.6]`) · `3.615 TF/s` | `36674.3 us` (sd `371.9`, CI `[36298.5, 37079.1]`) · `2.810 TF/s` | **`1.471x`** | **`1.286x`** | `-0.9%` (`37036.1→36674.3`) |
+| `ffn_down` (`12288→4096`, `×32`) | `25793.8 us` (sd `394.1`, CI `[25353.7, 26180.9]`) · `3.996 TF/s` | `30253.5 us` (sd `299.8`, CI `[29363.9, 30853.6]`) · `3.407 TF/s` | `37010.5 us` (sd `533.9`, CI `[36450.3, 37571.0]`) · `2.785 TF/s` | **`1.434x`** | **`1.223x`** | `-17.9%` (`45108.4→37010.5`) |
+| `qkv_and_q_proj` (`4096→8192`, `×32`) | `16614.4 us` (sd `160.7`, CI `[16391.0, 16728.5]`) · `4.136 TF/s` | `19018.1 us` (sd `157.4`, CI `[18538.3, 19320.3]`) · `3.613 TF/s` | `24449.9 us` (sd `297.2`, CI `[24194.8, 24818.7]`) · `2.810 TF/s` | **`1.471x`** | **`1.285x`** | `-33.6%` (`36865.8→24449.9`) |
+| `hidden_square` (`4096→4096`, `×56`) | `8350.9 us` (sd `150.2`, CI `[8194.5, 8509.8]`) · `4.114 TF/s` | `9561.4 us` (sd `84.3`, CI `[9397.7, 9816.6]`) · `3.593 TF/s` | `12207.3 us` (sd `151.4`, CI `[12062.5, 12380.4]`) · `2.814 TF/s` | **`1.461x`** | **`1.276x`** | `-48.2%` (`23607.0→12207.3`) |
+| `full_attn_kv` (`4096→1024`, `×16`) | `2121.0 us` (sd `23.3`, CI `[2090.6, 2139.7]`) · `4.049 TF/s` | `2446.3 us` (sd `101.4`, CI `[2252.2, 2756.5]`) · `3.511 TF/s` | `3059.6 us` (sd `16.8`, CI `[3038.5, 3073.9]`) · `2.807 TF/s` | **`1.442x`** | **`1.250x`** | `-29.1%` (`4319.5→3059.6`) |
+| `linear_attn_ab` (`4096→32`, `×48`) | `201.9 us` (sd `2.2`, CI `[199.7, 204.4]`) · `1.328 TF/s` | `241.6 us` (sd `0.8`, CI `[239.2, 243.5]`) · `1.110 TF/s` | `130.0 us` (sd `11.6`, CI `[123.0, 147.4]`) · `2.064 TF/s` | **`0.643x`** | **`0.538x`** | `-54.0%` (`283.2→130.0`) |
+| **Weighted 32-Layer Total (`248` ops)** | **`3463.76 ms`** · `4.090 TF/s` (`77.18%` MFU) | **`3987.57 ms`** · `3.553 TF/s` (`67.04%` MFU) | **`5052.70 ms`** · `2.804 TF/s` (`52.91%` MFU) | **`1.458x`** | **`1.267x`** | `-21.0%` (`6398.19→5052.70 ms`) |
+
+#### New `M = 1024` Per-Shape Trial Spread (Min, Max, and Every Trial in `us`)
+
+| Projection Shape | Runtime | Median (`us`) | SD (`us`) | Student-t 95% CI (`us`) | Min (`us`) | Max (`us`) | Spread (`us`) | Trials (`us`) |
+| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | --- |
+| `ffn_gate_up` | `MLX 4-bit g64` | `36674.3` | `371.9` | `[36298.5, 37079.1]` | `36185.7` | `37180.9` | `995.1` | `[36612.3, 36736.2, 36402.7, 37015.0, 36185.7, 37180.9]` |
+| `ffn_gate_up` | `llama.cpp Q4_0` | `24928.2` | `334.7` | `[24552.3, 25254.9]` | `24544.9` | `25421.2` | `876.3` | `[24544.9, 24545.2, 25004.2, 25053.9, 24852.3, 25421.2]` |
+| `ffn_gate_up` | `llama.cpp Q4_K` | `28510.9` | `237.6` | `[27800.9, 28981.6]` | `28117.6` | `28545.3` | `427.7` | `[28117.6, 28545.3, 28510.9]` |
+| `ffn_down` | `MLX 4-bit g64` | `37010.5` | `533.9` | `[36450.3, 37571.0]` | `36423.1` | `37710.7` | `1287.5` | `[36423.1, 37219.7, 36801.3, 37452.8, 36456.4, 37710.7]` |
+| `ffn_down` | `llama.cpp Q4_0` | `25793.8` | `394.1` | `[25353.7, 26180.9]` | `25353.6` | `26440.1` | `1086.5` | `[25353.6, 25388.0, 26440.1, 25755.5, 25832.1, 25834.3]` |
+| `ffn_down` | `llama.cpp Q4_K` | `30253.5` | `299.8` | `[29363.9, 30853.6]` | `29764.0` | `30308.7` | `544.7` | `[29764.0, 30253.5, 30308.7]` |
+| `qkv_and_q_proj` | `MLX 4-bit g64` | `24449.9` | `297.2` | `[24194.8, 24818.7]` | `24135.3` | `24900.9` | `765.5` | `[24371.5, 24528.3, 24301.8, 24802.9, 24135.3, 24900.9]` |
+| `qkv_and_q_proj` | `llama.cpp Q4_0` | `16614.4` | `160.7` | `[16391.0, 16728.5]` | `16358.9` | `16735.3` | `376.3` | `[16358.9, 16362.6, 16673.1, 16629.1, 16735.3, 16599.6]` |
+| `qkv_and_q_proj` | `llama.cpp Q4_K` | `19018.1` | `157.4` | `[18538.3, 19320.3]` | `18747.6` | `19022.3` | `274.7` | `[18747.6, 19022.3, 19018.1]` |
+| `hidden_square` | `MLX 4-bit g64` | `12207.3` | `151.4` | `[12062.5, 12380.4]` | `12037.8` | `12399.5` | `361.7` | `[12153.2, 12261.5, 12092.8, 12399.5, 12037.8, 12384.1]` |
+| `hidden_square` | `llama.cpp Q4_0` | `8350.9` | `150.2` | `[8194.5, 8509.8]` | `8197.8` | `8604.0` | `406.2` | `[8197.8, 8202.2, 8407.1, 8343.5, 8604.0, 8358.3]` |
+| `hidden_square` | `llama.cpp Q4_K` | `9561.4` | `84.3` | `[9397.7, 9816.6]` | `9555.6` | `9704.5` | `148.8` | `[9704.5, 9555.6, 9561.4]` |
+| `full_attn_kv` | `MLX 4-bit g64` | `3059.6` | `16.8` | `[3038.5, 3073.9]` | `3033.5` | `3080.4` | `46.8` | `[3056.7, 3040.9, 3080.4, 3063.0, 3033.5, 3062.6]` |
+| `full_attn_kv` | `llama.cpp Q4_0` | `2121.0` | `23.3` | `[2090.6, 2139.7]` | `2087.4` | `2146.3` | `58.9` | `[2087.4, 2087.5, 2146.3, 2122.7, 2119.3, 2127.6]` |
+| `full_attn_kv` | `llama.cpp Q4_K` | `2446.3` | `101.4` | `[2252.2, 2756.5]` | `2445.2` | `2621.6` | `176.3` | `[2621.6, 2445.2, 2446.3]` |
+| `linear_attn_ab` | `MLX 4-bit g64` | `130.0` | `11.6` | `[123.0, 147.4]` | `125.7` | `151.8` | `26.1` | `[131.4, 125.7, 151.8, 128.6, 148.0, 125.7]` |
+| `linear_attn_ab` | `llama.cpp Q4_0` | `201.9` | `2.2` | `[199.7, 204.4]` | `198.5` | `205.1` | `6.6` | `[198.5, 202.3, 205.1, 201.6, 203.4, 201.3]` |
+| `linear_attn_ab` | `llama.cpp Q4_K` | `241.6` | `0.8` | `[239.2, 243.5]` | `240.4` | `242.1` | `1.6` | `[242.1, 241.6, 240.4]` |
+
+**Comparison with Old `M = 1024`:** Eliminating inter-trial subprocess pauses and single-dispatch GPU P-state dropoff reduces MLX `hidden_square` median from `23607.0 us` (sd `5186.9`) to **`12207.3 us`** (sd `151.4`, `-48.2%`), `qkv_and_q_proj` from `36865.8 us` to **`24449.9 us`** (`-33.6%`), `ffn_down` from `45108.4 us` to **`37010.5 us`** (`-17.9%`), `full_attn_kv` from `4319.5 us` to **`3059.6 us`** (`-29.1%`), and `linear_attn_ab` from `283.2 us` to **`130.0 us`** (`-54.0%`). All five compute-bound MLX shapes now converge cleanly to **`2.785–2.814 TFLOP/s`** (`52.91%` weighted MFU across 32 layers — matching `M = 8192`'s `52.94%` MFU), bringing the true per-op `MLX / Q4_0` ratio at `M = 1024` to **`1.458x`** (vs inflated `1.872x` in the drifted run) and `MLX / Q4_K` to **`1.267x`** (consistent with the end-to-end 1k prefill ratios of `1.375x` / `1.184x`).
 
 ### Token Count `M = 8192`
 
