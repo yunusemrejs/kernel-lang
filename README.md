@@ -1,0 +1,64 @@
+# kernel-lang (Apple Silicon Metal)
+
+An agent-first GPU kernel language targeting Apple Silicon Metal, built around versioned contracts, statistically gated ABBA benchmarking, and roofline-driven target selection on real local LLMs.
+
+> **Thermal & Memory Gating Disclosure:** Thermal gating: `ProcessInfo.thermalState` only; GPU-frequency gating via `powermetrics` is unavailable (no passwordless sudo). On 16 GB unified memory, active OS/app swap churn is monitored per trial via `memory_pressure -Q` and `sysctl vm.swapusage`; trials exceeding the documented `64.0 MB` swap-growth threshold or hitting `critical` memory pressure are discarded and logged in `discarded_swap_runs`, with raw before/after swap recorded on every trial.
+
+---
+
+## Hardware & Environment ([`machine.json`](./machine.json))
+
+- **Machine:** MacBook Pro (`MacBookPro18,1`), **Apple M1 Pro**
+- **CPU / GPU:** 10 CPU cores (`8P + 2E`), 16-core Apple7 GPU (`Metal 4`, `B_peak = 200 GB/s`, `F_peak = 5.3 TFLOP/s` FP16/BF16)
+- **Memory & OS:** 16 GB unified RAM, macOS `27.3.1` (build `26C91`), Python `3.13.13`, `mlx==0.33.0`, `mlx-lm==0.32.2`, `numpy==2.6.0`, `pytest==9.2.0`
+- **Disk:** `460 GiB` total (`~65–67 GiB` free after downloading both `Qwen3.5-9B` artifacts into gitignored `models/`)
+- **Caveats:**
+  - `powermetrics` GPU-frequency gating is unavailable (no passwordless sudo); thermal gating uses compiled Swift `harness/bin/thermal_probe` (`ProcessInfo.thermalState`) only.
+  - PyTorch/MPS was skipped during setup because the `torch-2.16.0` macOS arm64 wheel alone (`125.01 MB` compressed) exceeded the `< 400 MB` unpacked budget on initial disk headroom; MLX `0.33.0` native Metal is used.
+
+---
+
+## Versioned Contracts & Day-1 Eval Pre-Registration
+
+- **Active Contract (`v0.2`):** [`lang/contract/v0.2.json`](./lang/contract/v0.2.json) (summary in [`lang/contract/README.md`](./lang/contract/README.md)) — adds mandatory `memory_report` / swap-growth gating fields to `benchmark_result` and freezes `codegen_abi.frozen_target` to **`mlx_metal_kernel`** (`mx.fast.metal_kernel` body-only MSL) targeting `quantized_matmul_4bit_affine_prefill_gemm`. Pinned as `CONTRACT_VERSION = "0.2"` in `harness/`, `kernels/`, and `model/`.
+- **Frozen Historical Contract (`v0.1`):** [`lang/contract/v0.1.json`](./lang/contract/v0.1.json) — preserved untouched from M0 Run 1.
+- **Day-1 Eval Pre-Registration:** [`eval/preregistration.json`](./eval/preregistration.json) & [`eval/README.md`](./eval/README.md) — committed prior to any compiler implementation at commit **`b6d58d4`** (`20` concrete kernel tasks, `3`-attempt budget, `pass@1`/`pass@3`, verbatim logging, `±5%` equal-length doc parity protocol).
+
+---
+
+## M0 Harness Checkpoints (`results/m0/`)
+
+All stats use paired ABBA interleaving, analytic Student-$t$ 95% CIs (`student_t_95_mean`), and exact truncation (`fmt_trunc`, 4 decimals, never rounding up).
+
+| Checkpoint | Contract | Verdict | Valid / Disc. Thermal / Disc. Swap | Arm A Med (ms) | Arm B Med (ms) | Paired Diff (%) | 95% CI (%) | Report |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **(a) Run-1 A/A Softmax** `(1024, 4096) fp32` | `0.1` | **PASS** | `30 / 0 / n/a` | `0.2097` | `0.2071` | `-0.5936%` | `[-1.9970%, 0.8096%]` (hw `1.4033%`) | [`aa_softmax.md`](./results/m0/aa_softmax.md) |
+| **(b) Run-1 Injected ~5% Slowdown** (`+51` rows) | `0.1` | **PASS** | `30 / 0 / n/a` | `0.2121` | `0.2220` | `5.0554%` | `[3.5967%, 6.5141%]` | [`injected_slowdown.md`](./results/m0/injected_slowdown.md) |
+| **(c) Run-1 Live Thermal Throttling** (10C+16G burn) | `0.1` | **PASS** | `0 / 5 / n/a` (`fair`, `65.5s`) | `0.0000` | `0.0000` | `0.0000%` | `[0.0000%, 0.0000%]` | [`thermal_throttle.md`](./results/m0/thermal_throttle.md) |
+| **(a') Memory-Gated A/A Softmax** (`64.0 MB` swap gate) | `0.2` | **PASS** | `30 / 0 / 2` | `0.2101` | `0.2076` | `-1.1122%` | `[-2.3450%, 0.1205%]` (hw `1.2328%`) | [`aa_softmax_memgate.md`](./results/m0/aa_softmax_memgate.md) |
+| **(b') Memory-Gated Injected ~5% Slowdown** (`+51` rows) | `0.2` | **PASS** | `30 / 0 / 2` | `0.2228` | `0.2377` | `6.6051%` | `[4.6201%, 8.5902%]` | [`injected_slowdown_memgate.md`](./results/m0/injected_slowdown_memgate.md) |
+
+---
+
+## M0 Target Model & Profiling Summary ([`results/m0/target.md`](./results/m0/target.md))
+
+- **Chosen Target Model:** **`Qwen3.5-9B`** (32-layer hybrid: `24` GatedDeltaNet linear-attention + `8` full GQA layers; fits 16 GB RAM at `5.52–5.94 GiB` MLX peak; shortlisted against `Ornith-1.5-9B`, `gemma-4-12b-it`, and rejected `Inkling-2-Mini`).
+- **Runtime Comparison (`llama.cpp` Metal source build `6ea86e8` `Q4_K_M` `5.0656 bpw` `5.6805 GB` vs `mlx-lm` `0.32.2` `4-bit affine g=64` `4.5014 bpw` text `5.9502 GB` safetensors, each tool's native timing):**
+  - **Prefill:** `llama.cpp` leads `mlx-lm` by **`1.51x` at 1k** (`237.37` vs `157.27 tok/s`) and **`1.36x` median / `1.66x` mean at 8k** (`194.91`/`200.91` vs `142.90`/`120.70 tok/s`).
+  - **Decode:** `mlx-lm` leads `llama.cpp` by **`1.56x` at 1k** (`29.21` vs `18.73 tok/s`) and **`1.53x` median at 8k** (`25.77` vs `16.85 tok/s`).
+- **Per-Op Bottleneck & Frozen Target:** On Apple M1 Pro, `mlx-lm` 4-bit affine **`quantized_matmul`** accounts for **`94.12%` of 1k prefill** and **`90.93%` of 8k prefill** while reaching only **`49.46%`–`52.03%` MFU** (`2.62–2.76 TFLOP/s`), whereas `linear_attention_recurrence` is only `4.00%`–`4.37%`. Accordingly, Contract `v0.2` freezes `codegen_abi` to **`mlx_metal_kernel`** targeting 4-bit affine `quantized_matmul` prefill GEMM. Full tables, swap/thermal flags, and raw data are in [`results/m0/target.md`](./results/m0/target.md) and [`results/m0/target_profile.json`](./results/m0/target_profile.json).
+
+---
+
+## Repository Layout & Running Tests
+
+- `lang/contract/` — Versioned contracts (`v0.1.json`, `v0.2.json`)
+- `eval/` — Day-1 pre-registered 20-task benchmark (`b6d58d4`)
+- `harness/` — ABBA benchmark runner, Swift `ProcessInfo.thermalState` probe, memory/swap gating, exact Student-$t$ stats, Markdown/JSON reporter, and unit tests
+- `kernels/` — Native MLX Metal baselines (`silu_mul`, `gelu`, `row_sum`, `row_max`, `softmax_last_axis`, `gemm`) and correctness suite
+- `model/` — `Qwen3.5-9B` download & sequential `llama.cpp` / `mlx-lm` / per-op profiling scripts
+- `results/m0/` — Raw JSON and Markdown checkpoint & target profiling reports
+
+```bash
+.venv/bin/pytest -v
+```
