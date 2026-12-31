@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from lang.ast import (
     AssignStmt,
     BarrierStmt,
@@ -25,8 +27,12 @@ from lang.ast import (
     ReduceExpr,
     ScalarParam,
     SharedDecl,
+    SimdgroupLoadExpr,
+    SimdgroupOpStmt,
+    SimdgroupZerosExpr,
     Stmt,
     TileOpStmt,
+    TileZerosExpr,
     TypeParam,
     TypeRef,
     UnaryExpr,
@@ -293,6 +299,12 @@ class Parser:
                 return self.parse_for_stmt()
             if self.cur.kind == "IDENT" and self.cur.value in ("tile_load", "tile_store") and self.peek().kind == "LPAREN":
                 return self.parse_tile_op_stmt()
+            if (
+                self.cur.kind == "IDENT"
+                and self.cur.value in ("gemm_tile", "simdgroup_mma", "simdgroup_multiply_accumulate", "simdgroup_store")
+                and self.peek().kind == "LPAREN"
+            ):
+                return self.parse_simdgroup_op_stmt()
             if self.cur.kind == "IDENT" and self.peek().kind == "LBRACKET":
                 return self.parse_assign_stmt()
 
@@ -303,7 +315,7 @@ class Parser:
                 tok.span,
                 [
                     FixHint(
-                        summary="Statements must start with `parallel`, `let`, `if`, `shared`, `barrier`, `for`, `tile_load`/`tile_store`, or an indexed buffer assignment `out[i] = ...;`."
+                        summary="Statements must start with `parallel`, `let`, `if`, `shared`, `barrier`, `for`, `tile_load`/`tile_store`, `gemm_tile`/`simdgroup_mma`/`simdgroup_store`, or an indexed buffer assignment `out[i] = ...;`."
                     )
                 ],
             )
@@ -311,11 +323,22 @@ class Parser:
         finally:
             self._leave_depth()
 
+    def _parse_parallel_range_item(self) -> tuple[RangeExpr, int | None]:
+        if self.match("TILE"):
+            self.expect("LPAREN", "'(' after 'tile'")
+            rng = self.parse_range_expr()
+            self.expect("COMMA", "',' before tile size")
+            ts_tok = self.expect("INT", "positive integer tile size")
+            self.expect("RPAREN", "')' closing tile(0..N, TILE)")
+            return rng, int(ts_tok.value)
+        return self.parse_range_expr(), None
+
     def parse_parallel_stmt(self) -> ParallelStmt:
         kw = self.expect("PARALLEL", "'parallel' keyword")
         vars_list: list[str] = []
         var_spans: list[Span] = []
         ranges: list[RangeExpr] = []
+        tile_sizes: list[int | None] = []
 
         if self.match("LPAREN"):
             while True:
@@ -328,7 +351,9 @@ class Parser:
             self.expect_contextual("in", "'in' keyword after parallel variables")
             self.expect("LPAREN", "'(' before parallel ranges")
             while True:
-                ranges.append(self.parse_range_expr())
+                rng, tsz = self._parse_parallel_range_item()
+                ranges.append(rng)
+                tile_sizes.append(tsz)
                 if not self.match("COMMA"):
                     break
             self.expect("RPAREN", "')' after parallel ranges")
@@ -337,7 +362,9 @@ class Parser:
             vars_list.append(vt.value)
             var_spans.append(vt.span)
             self.expect_contextual("in", "'in' keyword after parallel variable")
-            ranges.append(self.parse_range_expr())
+            rng, tsz = self._parse_parallel_range_item()
+            ranges.append(rng)
+            tile_sizes.append(tsz)
 
         self.expect("LBRACE", "'{' starting parallel body")
         body = self.parse_block_stmts()
@@ -348,6 +375,7 @@ class Parser:
             ranges=tuple(ranges),
             body=tuple(body),
             span=kw.span.merge(rbrace.span),
+            tile_sizes=tuple(tile_sizes),
         )
 
     def parse_let_stmt(self) -> LetStmt:
@@ -407,20 +435,27 @@ class Parser:
         kw = self.expect("SHARED", "'shared' keyword")
         name_tok = self.expect("IDENT", "shared buffer name")
         self.expect("COLON", "':' after shared buffer name")
-        self.expect_contextual("tensor", "'tensor' keyword", "Use `shared buf: tensor<f32>[256];`.")
+        self.expect_contextual("tensor", "'tensor' keyword", "Use `shared buf: tensor<f32>[256];` or `shared sa: tensor<T>[64, 32];`.")
         self.expect("LT", "'<' before shared element dtype")
         dtype_ref = self.parse_type_ref()
         self.expect("GT", "'>' after shared element dtype")
         self.expect("LBRACKET", "'[' before shared buffer size")
-        size_tok = self.expect("INT", "positive integer shared buffer size")
+        dims: list[int] = []
+        while True:
+            size_tok = self.expect("INT", "positive integer shared buffer dimension")
+            dims.append(int(size_tok.value))
+            if not self.match("COMMA"):
+                break
         self.expect("RBRACKET", "']' after shared buffer size")
         semi = self.expect("SEMI", "';' terminating shared declaration")
+        total = math.prod(dims) if dims else 0
         return SharedDecl(
             name=name_tok.value,
             name_span=name_tok.span,
             dtype=dtype_ref,
-            size=int(size_tok.value),
+            size=total,
             span=kw.span.merge(semi.span),
+            dims=tuple(dims),
         )
 
     def parse_barrier_stmt(self) -> BarrierStmt:
@@ -470,6 +505,19 @@ class Parser:
         self.expect("RPAREN", "')' closing tile op")
         semi = self.expect("SEMI", "';' terminating tile op statement")
         return TileOpStmt(op=op_tok.value, args=tuple(args), span=op_tok.span.merge(semi.span))
+
+    def parse_simdgroup_op_stmt(self) -> SimdgroupOpStmt:
+        op_tok = self.expect("IDENT", "simdgroup/gemm op name")
+        op_name = "simdgroup_mma" if op_tok.value == "simdgroup_multiply_accumulate" else op_tok.value
+        self.expect("LPAREN", f"'(' starting {op_tok.value} arguments")
+        args: list[Expr] = []
+        while self.cur.kind not in ("RPAREN", "EOF"):
+            args.append(self.parse_expr())
+            if not self.match("COMMA"):
+                break
+        self.expect("RPAREN", f"')' closing {op_tok.value}")
+        semi = self.expect("SEMI", f"';' terminating {op_tok.value} statement")
+        return SimdgroupOpStmt(op=op_name, args=tuple(args), span=op_tok.span.merge(semi.span))
 
     def parse_range_expr(self) -> RangeExpr:
         start = self.parse_expr()
@@ -554,6 +602,71 @@ class Parser:
             return inner
 
         if tok.kind == "IDENT":
+            if tok.value == "tile_zeros" and self.peek().kind == "LT":
+                ident = self.advance()
+                self.expect("LT", "'<' after 'tile_zeros'")
+                dt_ref = self.parse_type_ref()
+                self.expect("GT", "'>' after tile_zeros dtype")
+                self.expect("LPAREN", "'(' after tile_zeros<T>")
+                r_tok = self.expect("INT", "positive integer tile row count")
+                self.expect("COMMA", "',' between tile_zeros rows and cols")
+                c_tok = self.expect("INT", "positive integer tile col count")
+                rp = self.expect("RPAREN", "')' closing tile_zeros")
+                return TileZerosExpr(dt_ref, int(r_tok.value), int(c_tok.value), ident.span.merge(rp.span))
+            if tok.value == "simdgroup_zeros" and self.peek().kind == "LT":
+                ident = self.advance()
+                self.expect("LT", "'<' after 'simdgroup_zeros'")
+                dt_ref = self.parse_type_ref()
+                self.expect("COMMA", "',' after simdgroup_zeros dtype")
+                r_tok = self.expect("INT", "simdgroup matrix rows (8)")
+                self.expect("COMMA", "',' after simdgroup_zeros rows")
+                c_tok = self.expect("INT", "simdgroup matrix cols (8)")
+                self.expect("GT", "'>' closing simdgroup_zeros type parameters")
+                self.expect("LPAREN", "'(' after simdgroup_zeros<T, 8, 8>")
+                rp = self.expect("RPAREN", "')' closing simdgroup_zeros")
+                return SimdgroupZerosExpr(dt_ref, int(r_tok.value), int(c_tok.value), ident.span.merge(rp.span))
+            if tok.value == "simdgroup_load" and self.peek().kind == "LT":
+                ident = self.advance()
+                self.expect("LT", "'<' after 'simdgroup_load'")
+                dt_ref = self.parse_type_ref()
+                self.expect("COMMA", "',' after simdgroup_load dtype")
+                r_tok = self.expect("INT", "simdgroup matrix rows (8)")
+                self.expect("COMMA", "',' after simdgroup_load rows")
+                c_tok = self.expect("INT", "simdgroup matrix cols (8)")
+                self.expect("GT", "'>' closing simdgroup_load type parameters")
+                self.expect("LPAREN", "'(' after simdgroup_load<T, 8, 8>")
+                src_e = self.parse_expr()
+                self.expect("COMMA", "',' after simdgroup_load source buffer")
+                row_e = self.parse_expr()
+                self.expect("COMMA", "',' after simdgroup_load row offset")
+                col_e = self.parse_expr()
+                self.expect("COMMA", "',' after simdgroup_load col offset")
+                ld_e = self.parse_expr()
+                transpose = False
+                if self.match("COMMA"):
+                    tr_e = self.parse_expr()
+                    if isinstance(tr_e, BoolLit):
+                        transpose = tr_e.value
+                    else:
+                        self._diags.error(
+                            "KLE0008",
+                            "Optional 5th argument to `simdgroup_load` must be a boolean literal (`true` or `false`).",
+                            tr_e.span,
+                            [FixHint(summary="Pass `true` or `false` as the transpose flag.")],
+                        )
+                        raise _ParseAbort()
+                rp = self.expect("RPAREN", "')' closing simdgroup_load")
+                return SimdgroupLoadExpr(
+                    dt_ref,
+                    int(r_tok.value),
+                    int(c_tok.value),
+                    src_e,
+                    row_e,
+                    col_e,
+                    ld_e,
+                    transpose,
+                    ident.span.merge(rp.span),
+                )
             ident = self.advance()
             if self.match("LPAREN"):
                 args: list[Expr] = []

@@ -37,6 +37,13 @@ from lang.codegen_m3 import (
     emit_tg_cached_softmax_branch,
     emit_tile_op_stmt,
 )
+from lang.codegen_m4 import (
+    DEFAULT_GEMM_TUNE_CONFIG,
+    GemmTuneConfig,
+    emit_explicit_simdgroup_kernel,
+    emit_gemm_kernel,
+    resolve_gemm_grid_and_tg,
+)
 from lang.ir import KernelIR
 
 # Metal type names matching MLX 0.33.0 custom metal_kernel headers
@@ -107,10 +114,15 @@ class MlxMetalKernelArtifact:
     ensure_row_contiguous: bool
     ir: KernelIR
     tune_config: TuneConfig = TuneConfig()
+    gemm_config: GemmTuneConfig | None = None
 
     def with_tune_config(self, cfg: TuneConfig) -> "MlxMetalKernelArtifact":
         """Re-lower this kernel's verified IR with a different TuneConfig."""
-        return generate_mlx_metal_kernel(self.ir, tune_config=cfg)
+        return generate_mlx_metal_kernel(self.ir, tune_config=cfg, gemm_config=self.gemm_config)
+
+    def with_gemm_config(self, cfg: GemmTuneConfig) -> "MlxMetalKernelArtifact":
+        """Re-lower this GEMM kernel's verified IR with a different GemmTuneConfig."""
+        return generate_mlx_metal_kernel(self.ir, tune_config=self.tune_config, gemm_config=cfg)
 
     def to_abi_dict(self) -> dict[str, Any]:
         """Export dict with all required_fields of codegen_abi.targets.mlx_metal_kernel."""
@@ -274,7 +286,31 @@ class MlxMetalKernelArtifact:
 
         # Compute concrete (grid, threadgroup)
         p_stmt = next(s for s in self.ir.ast.body if isinstance(s, ParallelStmt))
-        if self.kind == "elementwise":
+        if self.kind == "gemm":
+            m_dim = _eval_dim_expr(p_stmt.ranges[0].end, dims, buf_extents)
+            n_dim = _eval_dim_expr(p_stmt.ranges[1].end, dims, buf_extents)
+            rt_dtype = "fp32"
+            if input_arrays:
+                dt0 = input_arrays[0].dtype
+                if dt0 == mx.float16:
+                    rt_dtype = "fp16"
+                elif dt0 == mx.bfloat16:
+                    rt_dtype = "bf16"
+            gcfg = self.gemm_config or DEFAULT_GEMM_TUNE_CONFIG
+            grid, threadgroup = resolve_gemm_grid_and_tg(m_dim, n_dim, gcfg, rt_dtype)
+        elif self.kind == "simdgroup":
+            if len(p_stmt.ranges) >= 2:
+                m_dim = _eval_dim_expr(p_stmt.ranges[0].end, dims, buf_extents)
+                n_dim = _eval_dim_expr(p_stmt.ranges[1].end, dims, buf_extents)
+                tm = p_stmt.tile_sizes[0] or 8
+                tn = p_stmt.tile_sizes[1] or 8
+                grid = (max(1, (n_dim + tn - 1) // tn) * 32, max(1, (m_dim + tm - 1) // tm), 1)
+            else:
+                m_dim = _eval_dim_expr(p_stmt.ranges[0].end, dims, buf_extents)
+                tm = p_stmt.tile_sizes[0] or 8
+                grid = (max(1, (m_dim + tm - 1) // tm) * 32, 1, 1)
+            threadgroup = (32, 1, 1)
+        elif self.kind == "elementwise":
             total_elems = 1
             for rng in p_stmt.ranges:
                 total_elems *= _eval_dim_expr(rng.end, dims, buf_extents)
@@ -759,17 +795,48 @@ class _MslEmitter:
         return "\n".join(lines) + "\n"
 
 
-def generate_mlx_metal_kernel(ir: KernelIR, tune_config: TuneConfig | None = None) -> MlxMetalKernelArtifact:
+def generate_mlx_metal_kernel(
+    ir: KernelIR,
+    tune_config: TuneConfig | None = None,
+    gemm_config: GemmTuneConfig | None = None,
+) -> MlxMetalKernelArtifact:
     """Lower verified KernelIR into frozen ABI mlx_metal_kernel artifact."""
     cfg = tune_config or TuneConfig()
     cfg.validate()
     p_stmt = next(s for s in ir.ast.body if isinstance(s, ParallelStmt))
     emitter = _MslEmitter(ir, tune_config=cfg)
-    source = (
-        emitter.emit_reduction(p_stmt)
-        if ir.kind == "reduction"
-        else emitter.emit_elementwise(p_stmt)
-    )
+
+    header = ""
+    resolved_gemm_cfg: GemmTuneConfig | None = None
+    if ir.kind == "gemm":
+        if gemm_config is not None:
+            resolved_gemm_cfg = gemm_config
+        else:
+            gm = ir.gemm_meta or {}
+            bm = int(gm.get("bm", DEFAULT_GEMM_TUNE_CONFIG.bm))
+            bn = int(gm.get("bn", DEFAULT_GEMM_TUNE_CONFIG.bn))
+            bk = int(gm.get("bk", DEFAULT_GEMM_TUNE_CONFIG.bk))
+            dbl = bool(gm.get("double_buffered", False))
+            wm = 2 if bm >= 16 else 1
+            wn = 2 if bn >= 16 else 1
+            resolved_gemm_cfg = GemmTuneConfig(
+                bm=bm,
+                bn=bn,
+                bk=bk,
+                wm=wm,
+                wn=wn,
+                double_buffer=dbl,
+                swizzle=4 if (bm >= 64 or bn >= 64) else 1,
+                bf16_tg_fp32=True,
+                split_m1=True,
+            )
+        header, source = emit_gemm_kernel(emitter, p_stmt, resolved_gemm_cfg)
+    elif ir.kind == "simdgroup":
+        header, source = emit_explicit_simdgroup_kernel(emitter, p_stmt)
+    elif ir.kind == "reduction":
+        source = emitter.emit_reduction(p_stmt)
+    else:
+        source = emitter.emit_elementwise(p_stmt)
 
     in_bufs = [b["name"] for b in ir.buffers if b["access"] in ("read", "read_write")]
     scalar_bufs = [f"{s['name']}__buf" for s in ir.scalars]
@@ -789,7 +856,7 @@ def generate_mlx_metal_kernel(ir: KernelIR, tune_config: TuneConfig | None = Non
         input_names=input_names,
         output_names=output_names,
         source=source,
-        header="",
+        header=header,
         template=template_spec,
         grid=list(ir.grid["dims"]),
         threadgroup=list(ir.threadgroup["dims"]),
@@ -799,4 +866,5 @@ def generate_mlx_metal_kernel(ir: KernelIR, tune_config: TuneConfig | None = Non
         ensure_row_contiguous=True,
         ir=ir,
         tune_config=cfg,
+        gemm_config=resolved_gemm_cfg,
     )

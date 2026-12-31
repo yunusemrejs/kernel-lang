@@ -28,16 +28,27 @@ from lang.ast import (
     ReduceExpr,
     ScalarParam,
     SharedDecl,
+    SimdgroupLoadExpr,
+    SimdgroupOpStmt,
+    SimdgroupZerosExpr,
     Stmt,
     TileOpStmt,
+    TileZerosExpr,
     UnaryExpr,
 )
 from lang.diagnostics import DiagnosticBag, FixHint, Span
 from lang.ir_m3 import (
     check_barrier_stmt,
     check_for_stmt,
-    check_shared_decl,
     check_tile_op_stmt,
+)
+from lang.ir_m4 import (
+    check_shared_decl_m4,
+    check_simdgroup_load_expr,
+    check_simdgroup_op_stmt,
+    check_simdgroup_zeros_expr,
+    check_tile_op_2d,
+    check_tile_zeros_expr,
 )
 
 CONTRACT_PATH = Path(__file__).resolve().parent / "contract" / "v0.2.json"
@@ -88,12 +99,13 @@ class KernelIR:
     grid: dict[str, Any]
     threadgroup: dict[str, Any]
     body: list[dict[str, Any]]
-    kind: str  # "elementwise" | "reduction"
+    kind: str  # "elementwise" | "reduction" | "gemm" | "simdgroup"
     type_params: dict[str, str]  # e.g. {"T": "float"}
     dim_bindings: dict[str, tuple[str, int]]  # dim_name -> (buffer_name, axis; negative => from end)
     ast: KernelDecl = field(repr=False)
     queried_numels: tuple[str, ...] = ()
     queried_batches: tuple[str, ...] = ()
+    gemm_meta: dict[str, Any] | None = None
 
     def to_contract_dict(self) -> dict[str, Any]:
         """Serialize strictly to lang/contract/v0.2.json#/ir_schema/kernel_schema."""
@@ -143,6 +155,7 @@ class _IRLowerer:
         self.type_params: dict[str, str] = {}
         self.buffers: dict[str, BufferParam] = {}
         self.shared_buffers: dict[str, tuple[str, int, str]] = {}
+        self.shared_dims: dict[str, tuple[int, ...]] = {}
         self.shared_memory_bytes: int = 0
         self.scalars: dict[str, ScalarParam] = {}
         self.dim_bindings: dict[str, tuple[str, int]] = {}
@@ -150,6 +163,11 @@ class _IRLowerer:
         self.queried_numels: list[str] = []
         self.queried_batches: list[str] = []
         self.has_reduction = False
+        self.has_tiled_2d = False
+        self.has_gemm = False
+        self.has_simdgroup_mma = False
+        self.gemm_tile_dims: tuple[int, int, int] | None = None
+        self.gemm_double_buffered = False
         self.ssa_counter = 0
         self.body_ops: list[dict[str, Any]] = []
 
@@ -399,16 +417,43 @@ class _IRLowerer:
         if self.diags.has_errors:
             return None
 
-        kind = "reduction" if self.has_reduction else "elementwise"
+        p_stmt = next(s for s in self.decl.body if isinstance(s, ParallelStmt))
+        gemm_meta: dict[str, Any] | None = None
         grid_dims: list[int | str]
         tg_dims: list[int | str]
-        if kind == "reduction":
-            p_stmt = next(s for s in self.decl.body if isinstance(s, ParallelStmt))
+        if self.has_gemm:
+            kind = "gemm"
+            bm, bn, bk = self.gemm_tile_dims or (64, 64, 32)
+            m_lbl = str(self._range_end_label(p_stmt.ranges[0].end)) if len(p_stmt.ranges) >= 1 else "M"
+            n_lbl = str(self._range_end_label(p_stmt.ranges[1].end)) if len(p_stmt.ranges) >= 2 else "N"
+            grid_dims = [f"ceil({n_lbl} / {bn}) * 128", f"ceil({m_lbl} / {bm})", 1]
+            tg_dims = [128, 1, 1]
+            gemm_meta = {
+                "bm": bm,
+                "bn": bn,
+                "bk": bk,
+                "double_buffered": self.gemm_double_buffered,
+            }
+        elif self.has_simdgroup_mma:
+            kind = "simdgroup"
+            if len(p_stmt.ranges) >= 2:
+                r0 = str(self._range_end_label(p_stmt.ranges[0].end))
+                r1 = str(self._range_end_label(p_stmt.ranges[1].end))
+                t0 = p_stmt.tile_sizes[0] or 8
+                t1 = p_stmt.tile_sizes[1] or 8
+                grid_dims = [f"ceil({r1} / {t1}) * 32", f"ceil({r0} / {t0})", 1]
+            else:
+                r0 = str(self._range_end_label(p_stmt.ranges[0].end))
+                t0 = p_stmt.tile_sizes[0] or 8
+                grid_dims = [f"ceil({r0} / {t0}) * 32", 1, 1]
+            tg_dims = [32, 1, 1]
+        elif self.has_reduction or self.has_tiled_2d:
+            kind = "reduction"
             outer = " * ".join(str(self._range_end_label(r.end)) for r in p_stmt.ranges)
             grid_dims = [f"{outer} * 256", 1, 1]
             tg_dims = [256, 1, 1]
         else:
-            p_stmt = next(s for s in self.decl.body if isinstance(s, ParallelStmt))
+            kind = "elementwise"
             if len(p_stmt.ranges) == 1:
                 grid_dims = [self._range_end_label(p_stmt.ranges[0].end), 1, 1]
             else:
@@ -434,6 +479,7 @@ class _IRLowerer:
             ast=self.decl,
             queried_numels=tuple(self.queried_numels),
             queried_batches=tuple(self.queried_batches),
+            gemm_meta=gemm_meta,
         )
         validate_kernel_ir(ir.to_contract_dict())
         return ir
@@ -472,9 +518,17 @@ class _IRLowerer:
                 return
             child_env = dict(env)
             range_labels: list[str] = []
-            for v, vspan, rng in zip(stmt.vars, stmt.var_spans, stmt.ranges):
+            for idx_r, (v, vspan, rng) in enumerate(zip(stmt.vars, stmt.var_spans, stmt.ranges)):
                 self._check_expr(rng.start, env, expected="u32")
                 self._check_expr(rng.end, env, expected="u32")
+                tsz = stmt.tile_sizes[idx_r] if idx_r < len(stmt.tile_sizes) else None
+                if tsz is not None and tsz <= 0:
+                    self.diags.error(
+                        "KLE0112",
+                        f"`parallel` tile size must be positive, got {tsz}.",
+                        rng.span,
+                        [FixHint(summary="Specify a positive tile size, e.g. `tile(0..M, 64)`.")],
+                    )
                 if v in child_env:
                     self.diags.error(
                         "KLE0101",
@@ -484,11 +538,14 @@ class _IRLowerer:
                     )
                 child_env[v] = "u32"
                 range_labels.append(str(self._range_end_label(rng.end)))
+            p_attrs: dict[str, Any] = {"bounds": range_labels}
+            if any(t is not None for t in stmt.tile_sizes):
+                p_attrs["tile_sizes"] = list(stmt.tile_sizes)
             self.body_ops.append(
                 {
                     "op": "parallel_begin",
                     "args": list(stmt.vars),
-                    "attrs": {"bounds": range_labels},
+                    "attrs": p_attrs,
                 }
             )
             for inner in stmt.body:
@@ -523,13 +580,16 @@ class _IRLowerer:
             final_dt = declared_dt or val_dt or "f32"
             env[stmt.name] = final_dt
             if val_ssa is not None:
+                ir_dt = final_dt
+                if final_dt.startswith("tile_acc<") or final_dt.startswith("sg_mat<"):
+                    ir_dt = final_dt.split("<", 1)[1].split(",", 1)[0]
                 self.body_ops.append(
-                    {"dst": stmt.name, "op": "let", "args": [val_ssa], "attrs": {}, "dtype": final_dt}
+                    {"dst": stmt.name, "op": "let", "args": [val_ssa], "attrs": {}, "dtype": ir_dt}
                 )
             return
 
         if isinstance(stmt, SharedDecl):
-            check_shared_decl(self, stmt, env, in_parallel=in_parallel)
+            check_shared_decl_m4(self, stmt, env, in_parallel=in_parallel)
             return
 
         if isinstance(stmt, BarrierStmt):
@@ -541,21 +601,34 @@ class _IRLowerer:
             return
 
         if isinstance(stmt, TileOpStmt):
-            check_tile_op_stmt(self, stmt, env, in_parallel=in_parallel)
+            if not in_parallel:
+                check_tile_op_stmt(self, stmt, env, in_parallel=in_parallel)
+                return
+            if not check_tile_op_2d(self, stmt, env):
+                check_tile_op_stmt(self, stmt, env, in_parallel=in_parallel)
+            return
+
+        if isinstance(stmt, SimdgroupOpStmt):
+            check_simdgroup_op_stmt(self, stmt, env, in_parallel=in_parallel)
             return
 
         if isinstance(stmt, AssignStmt):
             if stmt.target in self.shared_buffers:
                 sh_dt, _, sh_gen = self.shared_buffers[stmt.target]
-                if len(stmt.indices) != 1:
+                sh_dims = self.shared_dims.get(stmt.target, (1,))
+                if len(stmt.indices) not in (1, len(sh_dims)):
                     self.diags.error(
                         "KLE0104",
-                        f"Shared buffer '{stmt.target}' has rank 1, got {len(stmt.indices)} indices.",
+                        f"Shared buffer '{stmt.target}' has rank {len(sh_dims)}, got {len(stmt.indices)} indices.",
                         stmt.span,
-                        [FixHint(summary=f"Index '{stmt.target}' with 1 coordinate.")],
+                        [FixHint(summary=f"Index '{stmt.target}' with {len(sh_dims)} coordinate(s).")],
                     )
                     return
-                idx_ssa, _ = self._check_expr(stmt.indices[0], env, expected="u32")
+                idx_ssas: list[str] = []
+                for idx_e in stmt.indices:
+                    issa, _ = self._check_expr(idx_e, env, expected="u32")
+                    if issa is not None:
+                        idx_ssas.append(issa)
                 val_ssa, val_dt = self._check_expr(stmt.value, env, expected=sh_dt)
                 if val_dt is not None and val_dt != sh_dt:
                     self.diags.error(
@@ -564,9 +637,9 @@ class _IRLowerer:
                         stmt.span,
                         [FixHint(summary=f"Wrap value in `cast<{sh_gen}>(...)`.")],
                     )
-                if idx_ssa is not None and val_ssa is not None:
+                if idx_ssas and val_ssa is not None:
                     self.body_ops.append(
-                        {"op": "tg_store", "args": [stmt.target, idx_ssa, val_ssa], "attrs": {"vec_width": 1}, "dtype": sh_dt}
+                        {"op": "tg_store", "args": [stmt.target, idx_ssas[-1], val_ssa], "attrs": {"vec_width": 1}, "dtype": sh_dt}
                     )
                 return
             buf = self.buffers.get(stmt.target)
@@ -708,18 +781,23 @@ class _IRLowerer:
         if isinstance(expr, IndexExpr):
             if expr.target in self.shared_buffers:
                 sh_dt, _, _ = self.shared_buffers[expr.target]
-                if len(expr.indices) != 1:
+                sh_dims = self.shared_dims.get(expr.target, (1,))
+                if len(expr.indices) not in (1, len(sh_dims)):
                     self.diags.error(
                         "KLE0104",
-                        f"Shared buffer '{expr.target}' has rank 1, got {len(expr.indices)} indices.",
+                        f"Shared buffer '{expr.target}' has rank {len(sh_dims)}, got {len(expr.indices)} indices.",
                         expr.span,
-                        [FixHint(summary=f"Index '{expr.target}' with 1 coordinate.")],
+                        [FixHint(summary=f"Index '{expr.target}' with {len(sh_dims)} coordinate(s).")],
                     )
                     return None, None
-                idx_ssa, _ = self._check_expr(expr.indices[0], env, expected="u32")
+                idx_ssa = "0"
+                for idx_e in expr.indices:
+                    issa, _ = self._check_expr(idx_e, env, expected="u32")
+                    if issa is not None:
+                        idx_ssa = issa
                 dst = self._fresh_ssa()
                 self.body_ops.append(
-                    {"dst": dst, "op": "tg_load", "args": [expr.target, idx_ssa or "0"], "attrs": {"vec_width": 1}, "dtype": sh_dt}
+                    {"dst": dst, "op": "tg_load", "args": [expr.target, idx_ssa], "attrs": {"vec_width": 1}, "dtype": sh_dt}
                 )
                 return dst, sh_dt
             buf = self.buffers.get(expr.target)
@@ -1055,6 +1133,15 @@ class _IRLowerer:
                 }
             )
             return dst, acc_dt
+
+        if isinstance(expr, TileZerosExpr):
+            return check_tile_zeros_expr(self, expr)
+
+        if isinstance(expr, SimdgroupZerosExpr):
+            return check_simdgroup_zeros_expr(self, expr)
+
+        if isinstance(expr, SimdgroupLoadExpr):
+            return check_simdgroup_load_expr(self, expr, env)
 
         return None, None
 

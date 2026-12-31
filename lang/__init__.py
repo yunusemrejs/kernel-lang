@@ -15,7 +15,19 @@ from lang.autotuner import (
     compare_autotuner_vs_grid,
     evaluate_exhaustive_grid,
 )
+from lang.autotuner_m4 import (
+    GemmConfigEval,
+    GemmConfigEvaluator,
+    autotune_gemm,
+    compare_gemm_autotuner_vs_grid,
+    evaluate_gemm_exhaustive_grid,
+)
 from lang.codegen_m3 import DEFAULT_SOFTMAX_TUNE_CONFIG, TuneConfig
+from lang.codegen_m4 import (
+    DEFAULT_GEMM_TUNE_CONFIG,
+    GemmTuneConfig,
+    build_gemm_search_space,
+)
 from lang.codegen_msl import MlxMetalKernelArtifact, generate_mlx_metal_kernel
 from lang.diagnostics import (
     COMPILE_DIAGNOSTICS_CONTRACT_VERSION,
@@ -53,6 +65,7 @@ def compile_source(
     filename: str = "<memory>",
     dtype_specialization: dict[str, str] | None = None,
     tune_config: TuneConfig | None = None,
+    gemm_config: GemmTuneConfig | None = None,
 ) -> CompileResult:
     """Parse, validate, lower to Contract v0.2 IR, and generate mlx_metal_kernel MSL."""
     ast, diags = parse_source(source, filename=filename)
@@ -63,7 +76,7 @@ def compile_source(
     if ir is None or diags.has_errors:
         return CompileResult(ok=False, ast=ast, ir=None, artifact=None, diagnostics=diags)
 
-    artifact = generate_mlx_metal_kernel(ir, tune_config=tune_config)
+    artifact = generate_mlx_metal_kernel(ir, tune_config=tune_config, gemm_config=gemm_config)
     return CompileResult(ok=True, ast=ast, ir=ir, artifact=artifact, diagnostics=diags)
 
 
@@ -72,6 +85,7 @@ def compile_file(
     *,
     dtype_specialization: dict[str, str] | None = None,
     tune_config: TuneConfig | None = None,
+    gemm_config: GemmTuneConfig | None = None,
 ) -> CompileResult:
     """Read and compile a .x kernel file from disk."""
     file_path = Path(path)
@@ -81,6 +95,7 @@ def compile_file(
         filename=str(file_path),
         dtype_specialization=dtype_specialization,
         tune_config=tune_config,
+        gemm_config=gemm_config,
     )
 
 
@@ -89,10 +104,14 @@ __all__ = [
     "CONTRACT_VERSION",
     "CompileResult",
     "ConfigEval",
+    "DEFAULT_GEMM_TUNE_CONFIG",
     "DEFAULT_SOFTMAX_TUNE_CONFIG",
     "Diagnostic",
     "DiagnosticBag",
     "FixHint",
+    "GemmConfigEval",
+    "GemmConfigEvaluator",
+    "GemmTuneConfig",
     "KernelConfigEvaluator",
     "KernelDecl",
     "KernelIR",
@@ -100,11 +119,15 @@ __all__ = [
     "Span",
     "TuneConfig",
     "TuneSpace",
+    "autotune_gemm",
     "autotune_kernel",
+    "build_gemm_search_space",
     "compare_autotuner_vs_grid",
+    "compare_gemm_autotuner_vs_grid",
     "compile_file",
     "compile_source",
     "evaluate_exhaustive_grid",
+    "evaluate_gemm_exhaustive_grid",
     "generate_mlx_metal_kernel",
     "lower_to_ir",
     "parse_source",

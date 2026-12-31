@@ -136,6 +136,41 @@ class ReduceExpr:
     span: Span
 
 
+@dataclass(frozen=True)
+class TileZerosExpr:
+    """Zero-initialized 2D register/accumulator tile: `tile_zeros<f32>(64, 64)`."""
+
+    dtype: TypeRef
+    rows: int
+    cols: int
+    span: Span
+
+
+@dataclass(frozen=True)
+class SimdgroupZerosExpr:
+    """Zero-initialized 8x8 simdgroup matrix: `simdgroup_zeros<f32, 8, 8>()`."""
+
+    dtype: TypeRef
+    rows: int
+    cols: int
+    span: Span
+
+
+@dataclass(frozen=True)
+class SimdgroupLoadExpr:
+    """Explicit 8x8 simdgroup_matrix load: `simdgroup_load<T, 8, 8>(src, row, col, ld[, transpose])`."""
+
+    dtype: TypeRef
+    rows: int
+    cols: int
+    src: Expr
+    row_off: Expr
+    col_off: Expr
+    ld: Expr
+    transpose: bool
+    span: Span
+
+
 Expr = Union[
     NumberLit,
     BoolLit,
@@ -146,6 +181,9 @@ Expr = Union[
     CastExpr,
     CallExpr,
     ReduceExpr,
+    TileZerosExpr,
+    SimdgroupZerosExpr,
+    SimdgroupLoadExpr,
 ]
 
 
@@ -177,13 +215,18 @@ class IfStmt:
 
 @dataclass(frozen=True)
 class SharedDecl:
-    """Threadgroup shared memory buffer declaration: `shared buf: tensor<f32>[256];`."""
+    """Threadgroup shared memory buffer declaration: `shared buf: tensor<f32>[256];` or `shared sa: tensor<T>[64, 32];`."""
 
     name: str
     name_span: Span
     dtype: TypeRef
     size: int
     span: Span
+    dims: tuple[int, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.dims:
+            object.__setattr__(self, "dims", (self.size,))
 
 
 @dataclass(frozen=True)
@@ -216,15 +259,39 @@ class TileOpStmt:
 
 
 @dataclass(frozen=True)
+class SimdgroupOpStmt:
+    """Simdgroup MMA / blocked GEMM statement: `gemm_tile(...)`, `simdgroup_mma(...)`, `simdgroup_store(...)`."""
+
+    op: str  # "gemm_tile" | "simdgroup_mma" | "simdgroup_store"
+    args: tuple[Expr, ...]
+    span: Span
+
+
+@dataclass(frozen=True)
 class ParallelStmt:
     vars: tuple[str, ...]
     var_spans: tuple[Span, ...]
     ranges: tuple[RangeExpr, ...]
     body: tuple[Stmt, ...]
     span: Span
+    tile_sizes: tuple[int | None, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.tile_sizes:
+            object.__setattr__(self, "tile_sizes", tuple(None for _ in self.vars))
 
 
-Stmt = Union[LetStmt, AssignStmt, IfStmt, ParallelStmt, SharedDecl, BarrierStmt, ForStmt, TileOpStmt]
+Stmt = Union[
+    LetStmt,
+    AssignStmt,
+    IfStmt,
+    ParallelStmt,
+    SharedDecl,
+    BarrierStmt,
+    ForStmt,
+    TileOpStmt,
+    SimdgroupOpStmt,
+]
 
 
 @dataclass(frozen=True)
