@@ -25,6 +25,7 @@ class TypeRef:
 class DimExpr:
     value: int | str
     span: Span
+    is_ellipsis: bool = False
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,20 @@ class BufferParam:
     dtype: TypeRef
     dims: tuple[DimExpr, ...]
     span: Span
+
+    @property
+    def is_rank_polymorphic(self) -> bool:
+        return any(d.is_ellipsis for d in self.dims)
+
+    @property
+    def trailing_dims(self) -> tuple[DimExpr, ...]:
+        if self.dims and self.dims[0].is_ellipsis:
+            return self.dims[1:]
+        return ()
+
+    @property
+    def effective_rank(self) -> int:
+        return len(self.dims)
 
 
 @dataclass(frozen=True)

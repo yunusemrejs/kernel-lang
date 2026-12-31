@@ -171,6 +171,21 @@ def tokenize(source: str, filename: str, diags: DiagnosticBag) -> list[Token]:
             tokens.append(Token(kind, text, Span(filename, start_line, start_col, line, end_col)))
             continue
 
+        # Three-character ellipsis operator '...' (rank polymorphism)
+        if pos + 2 < n and source[pos : pos + 3] == "...":
+            advance()
+            advance()
+            advance()
+            end_col = max(start_col, col - 1)
+            tokens.append(
+                Token(
+                    "ELLIPSIS",
+                    "...",
+                    Span(filename, start_line, start_col, line, end_col),
+                )
+            )
+            continue
+
         # Two-character operators
         if pos + 1 < n:
             two = source[pos : pos + 2]

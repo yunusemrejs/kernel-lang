@@ -90,8 +90,10 @@ class KernelIR:
     body: list[dict[str, Any]]
     kind: str  # "elementwise" | "reduction"
     type_params: dict[str, str]  # e.g. {"T": "float"}
-    dim_bindings: dict[str, tuple[str, int]]  # dim_name -> (buffer_name, axis)
+    dim_bindings: dict[str, tuple[str, int]]  # dim_name -> (buffer_name, axis; negative => from end)
     ast: KernelDecl = field(repr=False)
+    queried_numels: tuple[str, ...] = ()
+    queried_batches: tuple[str, ...] = ()
 
     def to_contract_dict(self) -> dict[str, Any]:
         """Serialize strictly to lang/contract/v0.2.json#/ir_schema/kernel_schema."""
@@ -145,6 +147,8 @@ class _IRLowerer:
         self.scalars: dict[str, ScalarParam] = {}
         self.dim_bindings: dict[str, tuple[str, int]] = {}
         self.written_outputs: set[str] = set()
+        self.queried_numels: list[str] = []
+        self.queried_batches: list[str] = []
         self.has_reduction = False
         self.ssa_counter = 0
         self.body_ops: list[dict[str, Any]] = []
@@ -235,6 +239,7 @@ class _IRLowerer:
         ir_scalars: list[dict[str, Any]] = []
         seen_names: set[str] = set()
 
+        has_poly_input = False
         for p in self.decl.params:
             if p.name in seen_names:
                 self.diags.error(
@@ -249,18 +254,42 @@ class _IRLowerer:
 
             if isinstance(p, BufferParam):
                 resolved_dt = self._resolve_type(p.dtype.name, p.dtype.span)
+                ellipsis_indices = [i for i, d in enumerate(p.dims) if d.is_ellipsis]
+                if len(ellipsis_indices) > 1:
+                    self.diags.error(
+                        "KLE0113",
+                        f"Buffer '{p.name}' cannot contain more than one rank-polymorphic '...' wildcard.",
+                        p.dims[ellipsis_indices[1]].span,
+                        [FixHint(summary="Use at most one leading '...' in a tensor shape, e.g. `[...]` or `[..., N]`.")],
+                    )
+                elif len(ellipsis_indices) == 1 and ellipsis_indices[0] != 0:
+                    self.diags.error(
+                        "KLE0113",
+                        f"Rank-polymorphic '...' in buffer '{p.name}' must be the leading dimension (axis 0).",
+                        p.dims[ellipsis_indices[0]].span,
+                        [FixHint(summary="Place '...' first in the dimension list, e.g. `[...]` or `[..., N]`.")],
+                    )
                 if len(p.dims) < 1 or len(p.dims) > 4:
                     self.diags.error(
                         "KLE0104",
                         f"Buffer '{p.name}' has unsupported rank {len(p.dims)} (contract allows 1..4).",
                         p.span,
-                        [FixHint(summary="Use between 1 and 4 tensor dimensions.")],
+                        [FixHint(summary="Use between 1 and 4 tensor dimensions (including leading '...').")],
                     )
                 self.buffers[p.name] = p
+                is_poly = p.is_rank_polymorphic and len(ellipsis_indices) == 1 and ellipsis_indices[0] == 0
+                trailing_rank = len(p.trailing_dims) if is_poly else 0
                 if p.access in ("read", "read_write"):
-                    for axis, dim in enumerate(p.dims):
-                        if isinstance(dim.value, str) and dim.value not in self.dim_bindings:
-                            self.dim_bindings[dim.value] = (p.name, axis)
+                    if is_poly:
+                        has_poly_input = True
+                        for idx, dim in enumerate(p.trailing_dims):
+                            neg_axis = idx - trailing_rank
+                            if isinstance(dim.value, str) and dim.value not in self.dim_bindings:
+                                self.dim_bindings[dim.value] = (p.name, neg_axis)
+                    else:
+                        for axis, dim in enumerate(p.dims):
+                            if not dim.is_ellipsis and isinstance(dim.value, str) and dim.value not in self.dim_bindings:
+                                self.dim_bindings[dim.value] = (p.name, axis)
                 if resolved_dt is not None:
                     ir_buffers.append(
                         {
@@ -270,6 +299,10 @@ class _IRLowerer:
                             "address_space": "device",
                             "access": p.access,
                             "rank": len(p.dims),
+                            "rank_polymorphic": is_poly,
+                            "trailing_rank": trailing_rank,
+                            "min_rank": max(1, trailing_rank) if is_poly else len(p.dims),
+                            "max_rank": 4 if is_poly else len(p.dims),
                             "contiguous": True,
                             "shape": [d.value for d in p.dims],
                         }
@@ -287,11 +320,22 @@ class _IRLowerer:
                         }
                     )
 
-        # Verify output buffer symbolic dims are bound by inputs
+        # Verify output buffer symbolic dims (and rank-polymorphic leading shape) are bound by inputs
         for buf in self.buffers.values():
             if buf.access == "write":
+                if buf.is_rank_polymorphic and not has_poly_input:
+                    self.diags.error(
+                        "KLE0111",
+                        f"Rank-polymorphic output buffer '{buf.name}' requires at least one rank-polymorphic `in` or `inout` tensor parameter.",
+                        buf.span,
+                        [
+                            FixHint(
+                                summary="Declare at least one input tensor with `[...]` or `[..., N]` so the output's leading shape can be inferred."
+                            )
+                        ],
+                    )
                 for dim in buf.dims:
-                    if isinstance(dim.value, str) and dim.value not in self.dim_bindings:
+                    if not dim.is_ellipsis and isinstance(dim.value, str) and dim.value not in self.dim_bindings:
                         self.diags.error(
                             "KLE0111",
                             f"Output buffer '{buf.name}' references unbound dimension '{dim.value}'.",
@@ -360,7 +404,7 @@ class _IRLowerer:
         tg_dims: list[int | str]
         if kind == "reduction":
             p_stmt = next(s for s in self.decl.body if isinstance(s, ParallelStmt))
-            outer = self._range_end_label(p_stmt.ranges[0].end)
+            outer = " * ".join(str(self._range_end_label(r.end)) for r in p_stmt.ranges)
             grid_dims = [f"{outer} * 256", 1, 1]
             tg_dims = [256, 1, 1]
         else:
@@ -388,6 +432,8 @@ class _IRLowerer:
             type_params=self.type_params,
             dim_bindings=self.dim_bindings,
             ast=self.decl,
+            queried_numels=tuple(self.queried_numels),
+            queried_batches=tuple(self.queried_batches),
         )
         validate_kernel_ir(ir.to_contract_dict())
         return ir
@@ -397,6 +443,13 @@ class _IRLowerer:
             return expr.name
         if isinstance(expr, NumberLit) and not expr.is_float:
             return int(expr.value)
+        if (
+            isinstance(expr, CallExpr)
+            and expr.callee in ("numel", "batch")
+            and len(expr.args) == 1
+            and isinstance(expr.args[0], IdentExpr)
+        ):
+            return f"{expr.callee}({expr.args[0].name})"
         return "N"
 
     def _check_stmt(self, stmt: Stmt, env: dict[str, str], *, in_parallel: bool) -> None:
@@ -535,12 +588,26 @@ class _IRLowerer:
                 )
                 return
             if len(stmt.indices) != len(buf.dims):
-                self.diags.error(
-                    "KLE0104",
-                    f"Buffer '{buf.name}' has rank {len(buf.dims)}, but assignment uses {len(stmt.indices)} indices.",
-                    stmt.span,
-                    [FixHint(summary=f"Index '{buf.name}' with exactly {len(buf.dims)} coordinate(s).")],
-                )
+                if buf.is_rank_polymorphic:
+                    shape_desc = ", ".join(str(d.value) for d in buf.dims)
+                    idx_hint = (
+                        f"Index '{buf.name}' (`[...]`) with 1 flat coordinate, e.g. `{buf.name}[i]`."
+                        if len(buf.dims) == 1
+                        else f"Index '{buf.name}' (`[{shape_desc}]`) with {len(buf.dims)} coordinates (1 collapsed batch index + {len(buf.trailing_dims)} trailing index(es))."
+                    )
+                    self.diags.error(
+                        "KLE0104",
+                        f"Rank-polymorphic buffer '{buf.name}' (`[{shape_desc}]`) expects {len(buf.dims)} index expression(s), but assignment uses {len(stmt.indices)}.",
+                        stmt.span,
+                        [FixHint(summary=idx_hint)],
+                    )
+                else:
+                    self.diags.error(
+                        "KLE0104",
+                        f"Buffer '{buf.name}' has rank {len(buf.dims)}, but assignment uses {len(stmt.indices)} indices.",
+                        stmt.span,
+                        [FixHint(summary=f"Index '{buf.name}' with exactly {len(buf.dims)} coordinate(s).")],
+                    )
             idx_ssas: list[str] = []
             for idx_e in stmt.indices:
                 issa, _ = self._check_expr(idx_e, env, expected="u32")
@@ -674,12 +741,26 @@ class _IRLowerer:
                 )
                 return None, None
             if len(expr.indices) != len(buf.dims):
-                self.diags.error(
-                    "KLE0104",
-                    f"Buffer '{buf.name}' has rank {len(buf.dims)}, but read uses {len(expr.indices)} indices.",
-                    expr.span,
-                    [FixHint(summary=f"Provide exactly {len(buf.dims)} index expression(s) for '{buf.name}'.")],
-                )
+                if buf.is_rank_polymorphic:
+                    shape_desc = ", ".join(str(d.value) for d in buf.dims)
+                    idx_hint = (
+                        f"Index '{buf.name}' (`[...]`) with 1 flat coordinate, e.g. `{buf.name}[i]`."
+                        if len(buf.dims) == 1
+                        else f"Index '{buf.name}' (`[{shape_desc}]`) with {len(buf.dims)} coordinates (1 collapsed batch index + {len(buf.trailing_dims)} trailing index(es))."
+                    )
+                    self.diags.error(
+                        "KLE0104",
+                        f"Rank-polymorphic buffer '{buf.name}' (`[{shape_desc}]`) expects {len(buf.dims)} index expression(s), but read uses {len(expr.indices)}.",
+                        expr.span,
+                        [FixHint(summary=idx_hint)],
+                    )
+                else:
+                    self.diags.error(
+                        "KLE0104",
+                        f"Buffer '{buf.name}' has rank {len(buf.dims)}, but read uses {len(expr.indices)} indices.",
+                        expr.span,
+                        [FixHint(summary=f"Provide exactly {len(buf.dims)} index expression(s) for '{buf.name}'.")],
+                    )
             idx_ssas: list[str] = []
             for idx_e in expr.indices:
                 issa, _ = self._check_expr(idx_e, env, expected="u32")
@@ -778,13 +859,73 @@ class _IRLowerer:
             return dst, target_dt
 
         if isinstance(expr, CallExpr):
+            if expr.callee in ("numel", "batch"):
+                if len(expr.args) != 1:
+                    self.diags.error(
+                        "KLE0108",
+                        f"Shape query '{expr.callee}' expects 1 tensor buffer argument, got {len(expr.args)}.",
+                        expr.span,
+                        [FixHint(summary=f"Pass a single `in` tensor parameter name, e.g. `{expr.callee}(x)`.")],
+                    )
+                    return None, None
+                arg = expr.args[0]
+                if not isinstance(arg, IdentExpr) or arg.name not in self.buffers:
+                    self.diags.error(
+                        "KLE0103",
+                        f"`{expr.callee}(...)` argument must be a declared tensor buffer parameter.",
+                        arg.span,
+                        [FixHint(summary=f"Pass an `in` or `inout` tensor parameter name to `{expr.callee}(...)`.")],
+                    )
+                    return None, None
+                buf = self.buffers[arg.name]
+                if buf.access == "write":
+                    self.diags.error(
+                        "KLE0105",
+                        f"Cannot query `{expr.callee}({buf.name})` on write-only `out` buffer '{buf.name}'.",
+                        arg.span,
+                        [FixHint(summary=f"Query `{expr.callee}(...)` on an `in` or `inout` tensor parameter instead.")],
+                    )
+                    return None, None
+                if expr.callee == "batch" and not buf.is_rank_polymorphic:
+                    self.diags.error(
+                        "KLE0113",
+                        f"`batch({buf.name})` is only valid on rank-polymorphic buffers (`[...]` or `[..., N]`).",
+                        expr.span,
+                        [
+                            FixHint(
+                                summary=f"Use `numel({buf.name})` or the explicit leading dimension for fixed-rank buffer '{buf.name}'."
+                            )
+                        ],
+                    )
+                    return None, None
+                dst = self._fresh_ssa()
+                if expr.callee == "numel":
+                    if buf.name not in self.queried_numels:
+                        self.queried_numels.append(buf.name)
+                    self.body_ops.append(
+                        {"dst": dst, "op": "buf_numel", "args": [buf.name], "attrs": {}, "dtype": "u32"}
+                    )
+                else:
+                    if buf.name not in self.queried_batches:
+                        self.queried_batches.append(buf.name)
+                    self.body_ops.append(
+                        {
+                            "dst": dst,
+                            "op": "buf_batch",
+                            "args": [buf.name],
+                            "attrs": {"trailing_rank": len(buf.trailing_dims)},
+                            "dtype": "u32",
+                        }
+                    )
+                return dst, "u32"
+
             spec = BUILTIN_OPS.get(expr.callee)
             if spec is None:
-                suggestion = _closest_match(expr.callee, set(BUILTIN_OPS.keys()))
+                suggestion = _closest_match(expr.callee, set(BUILTIN_OPS.keys()) | {"numel", "batch"})
                 hints = (
                     [FixHint(summary=f"Did you mean builtin '{suggestion}'?", replacement=suggestion, span=expr.span)]
                     if suggestion
-                    else [FixHint(summary=f"Supported builtins: {', '.join(sorted(BUILTIN_OPS))}.")]
+                    else [FixHint(summary=f"Supported builtins: {', '.join(sorted(set(BUILTIN_OPS) | {'numel', 'batch'}))}.")]
                 )
                 self.diags.error("KLE0107", f"Unknown builtin function '{expr.callee}'.", expr.span, hints)
                 return None, None

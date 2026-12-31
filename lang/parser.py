@@ -212,7 +212,10 @@ class Parser:
             self.expect("LBRACKET", "'[' before tensor dimensions")
             dims: list[DimExpr] = []
             while True:
-                if self.cur.kind == "INT":
+                if self.cur.kind == "ELLIPSIS":
+                    dtok = self.advance()
+                    dims.append(DimExpr("...", dtok.span, is_ellipsis=True))
+                elif self.cur.kind == "INT":
                     dtok = self.advance()
                     dims.append(DimExpr(int(dtok.value), dtok.span))
                 elif self.cur.kind == "IDENT":
@@ -221,9 +224,13 @@ class Parser:
                 else:
                     self._diags.error(
                         "KLE0007",
-                        f"Expected tensor dimension name or integer, found {self.cur.value!r}.",
+                        f"Expected tensor dimension name, integer, or '...', found {self.cur.value!r}.",
                         self.cur.span,
-                        [FixHint(summary="Specify dimensions as positive integers or symbolic names, e.g. `[M, N]`.")],
+                        [
+                            FixHint(
+                                summary="Specify dimensions as positive integers, symbolic names, or rank-polymorphic '...', e.g. `[M, N]`, `[...]`, or `[..., N]`."
+                            )
+                        ],
                     )
                     raise _ParseAbort()
                 if not self.match("COMMA"):

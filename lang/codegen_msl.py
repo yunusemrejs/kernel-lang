@@ -159,27 +159,63 @@ class MlxMetalKernelArtifact:
                 f"Kernel '{self.name}' expects {len(in_bufs)} input tensor(s), got {len(input_arrays)}"
             )
 
-        # Bind symbolic dimensions and generic type parameters from live inputs
+        # Bind symbolic dimensions, rank-polymorphic leading shape, and generic type parameters
         dims: dict[str, int] = {}
         type_bindings: dict[str, Any] = {}
+        poly_prefix: tuple[int, ...] | None = None
+        buf_extents: dict[str, tuple[int, int]] = {}
         for buf_meta, arr in zip(in_bufs, input_arrays):
             shape = tuple(int(d) for d in arr.shape)
-            if len(shape) != buf_meta["rank"]:
-                raise ValueError(
-                    f"Input '{buf_meta['name']}' expects rank {buf_meta['rank']}, got shape {shape}"
-                )
-            for expected_dim, actual_dim in zip(buf_meta["shape"], shape):
-                if isinstance(expected_dim, int):
-                    if expected_dim != actual_dim:
-                        raise ValueError(
-                            f"Input '{buf_meta['name']}' static dim mismatch: expected {expected_dim}, got {actual_dim}"
-                        )
-                else:
-                    if expected_dim in dims and dims[expected_dim] != actual_dim:
-                        raise ValueError(
-                            f"Dimension '{expected_dim}' mismatch: {dims[expected_dim]} vs {actual_dim}"
-                        )
-                    dims[expected_dim] = actual_dim
+            numel = math.prod(shape) if shape else 0
+            if buf_meta.get("rank_polymorphic"):
+                k = int(buf_meta.get("trailing_rank", 0))
+                min_r = int(buf_meta.get("min_rank", 1))
+                max_r = int(buf_meta.get("max_rank", 4))
+                if not (min_r <= len(shape) <= max_r):
+                    raise ValueError(
+                        f"Input '{buf_meta['name']}' expects rank in {min_r}..{max_r}, got shape {shape}"
+                    )
+                prefix = shape[:-k] if k > 0 else shape
+                trailing_actual = shape[-k:] if k > 0 else ()
+                if poly_prefix is None:
+                    poly_prefix = prefix
+                elif poly_prefix != prefix:
+                    raise ValueError(
+                        f"Rank-polymorphic leading shape mismatch on '{buf_meta['name']}': "
+                        f"expected {poly_prefix}, got {prefix}"
+                    )
+                for expected_dim, actual_dim in zip(buf_meta["shape"][1:], trailing_actual):
+                    if isinstance(expected_dim, int):
+                        if expected_dim != actual_dim:
+                            raise ValueError(
+                                f"Input '{buf_meta['name']}' static dim mismatch: expected {expected_dim}, got {actual_dim}"
+                            )
+                    else:
+                        if expected_dim in dims and dims[expected_dim] != actual_dim:
+                            raise ValueError(
+                                f"Dimension '{expected_dim}' mismatch: {dims[expected_dim]} vs {actual_dim}"
+                            )
+                        dims[expected_dim] = actual_dim
+                batch_size = math.prod(prefix) if prefix else 1
+                buf_extents[buf_meta["name"]] = (numel, batch_size)
+            else:
+                if len(shape) != buf_meta["rank"]:
+                    raise ValueError(
+                        f"Input '{buf_meta['name']}' expects rank {buf_meta['rank']}, got shape {shape}"
+                    )
+                for expected_dim, actual_dim in zip(buf_meta["shape"], shape):
+                    if isinstance(expected_dim, int):
+                        if expected_dim != actual_dim:
+                            raise ValueError(
+                                f"Input '{buf_meta['name']}' static dim mismatch: expected {expected_dim}, got {actual_dim}"
+                            )
+                    else:
+                        if expected_dim in dims and dims[expected_dim] != actual_dim:
+                            raise ValueError(
+                                f"Dimension '{expected_dim}' mismatch: {dims[expected_dim]} vs {actual_dim}"
+                            )
+                        dims[expected_dim] = actual_dim
+                buf_extents[buf_meta["name"]] = (numel, shape[0] if shape else 1)
             gdt = buf_meta["generic_dtype"]
             if gdt in self.ir.type_params:
                 if gdt in type_bindings and type_bindings[gdt] != arr.dtype:
@@ -214,9 +250,21 @@ class MlxMetalKernelArtifact:
         out_shapes: list[tuple[int, ...]] = []
         out_dtypes: list[Any] = []
         for ob in out_bufs:
-            resolved_shape = tuple(
-                int(d) if isinstance(d, int) else int(dims[d]) for d in ob["shape"]
-            )
+            if ob.get("rank_polymorphic"):
+                if poly_prefix is None:
+                    raise ValueError(f"Output '{ob['name']}' has unbound rank-polymorphic leading shape")
+                trailing_resolved = tuple(
+                    int(d) if isinstance(d, int) else int(dims[d]) for d in ob["shape"][1:]
+                )
+                resolved_shape = poly_prefix + trailing_resolved
+                if not resolved_shape:
+                    raise ValueError(
+                        f"Output '{ob['name']}' resolved to an empty 0D shape from rank-polymorphic input"
+                    )
+            else:
+                resolved_shape = tuple(
+                    int(d) if isinstance(d, int) else int(dims[d]) for d in ob["shape"]
+                )
             out_shapes.append(resolved_shape)
             out_dtypes.append(_resolve_mx_dtype(ob["generic_dtype"]))
 
@@ -229,7 +277,7 @@ class MlxMetalKernelArtifact:
         if self.kind == "elementwise":
             total_elems = 1
             for rng in p_stmt.ranges:
-                total_elems *= _eval_dim_expr(rng.end, dims)
+                total_elems *= _eval_dim_expr(rng.end, dims, buf_extents)
             grid_x = max(1, (total_elems + 3) // 4)
             tg_x = min(256, grid_x)
             grid = (grid_x, 1, 1)
@@ -237,12 +285,16 @@ class MlxMetalKernelArtifact:
         else:
             outer_total = 1
             for rng in p_stmt.ranges:
-                outer_total *= _eval_dim_expr(rng.end, dims)
+                outer_total *= _eval_dim_expr(rng.end, dims, buf_extents)
             red_expr = _find_first_reduce(p_stmt.body)
             if red_expr is not None:
-                inner_n = _eval_dim_expr(red_expr.iter_range.end, dims)
+                try:
+                    inner_n = _eval_dim_expr(red_expr.iter_range.end, dims, buf_extents)
+                except (KeyError, ValueError):
+                    # Loop-dependent inner bound (e.g. causal `0..(i + 1)`): size TG from last input dim
+                    inner_n = int(input_arrays[0].shape[-1]) if input_arrays and input_arrays[0].shape else 256
             else:
-                inner_n = _infer_coop_inner_dim(p_stmt.body, dims)
+                inner_n = _infer_coop_inner_dim(p_stmt.body, dims, buf_extents)
             if self.tune_config.tg_size is not None:
                 tg_x = int(self.tune_config.tg_size)
             elif inner_n <= 128:
@@ -264,14 +316,25 @@ class MlxMetalKernelArtifact:
         }
 
 
-def _eval_dim_expr(expr: Expr, dims: dict[str, int]) -> int:
+def _eval_dim_expr(
+    expr: Expr,
+    dims: dict[str, int],
+    buf_extents: dict[str, tuple[int, int]] | None = None,
+) -> int:
     if isinstance(expr, IdentExpr):
         return int(dims[expr.name])
     if isinstance(expr, NumberLit) and not expr.is_float:
         return int(expr.value)
+    if isinstance(expr, CallExpr) and len(expr.args) == 1 and isinstance(expr.args[0], IdentExpr):
+        ext = (buf_extents or {}).get(expr.args[0].name)
+        if ext is not None:
+            if expr.callee == "numel":
+                return int(ext[0])
+            if expr.callee == "batch":
+                return int(ext[1])
     if isinstance(expr, BinaryExpr):
-        l = _eval_dim_expr(expr.left, dims)
-        r = _eval_dim_expr(expr.right, dims)
+        l = _eval_dim_expr(expr.left, dims, buf_extents)
+        r = _eval_dim_expr(expr.right, dims, buf_extents)
         if expr.op == "+":
             return l + r
         if expr.op == "-":
@@ -304,16 +367,23 @@ def _find_first_reduce(stmts: Sequence[Stmt]) -> ReduceExpr | None:
     return None
 
 
-def _infer_coop_inner_dim(stmts: Sequence[Stmt], dims: dict[str, int]) -> int:
+def _infer_coop_inner_dim(
+    stmts: Sequence[Stmt],
+    dims: dict[str, int],
+    buf_extents: dict[str, tuple[int, int]] | None = None,
+) -> int:
     for st in stmts:
         if isinstance(st, ForStmt):
             if st.tile_size is not None:
                 return int(st.tile_size)
-            return _eval_dim_expr(st.iter_range.end, dims)
+            try:
+                return _eval_dim_expr(st.iter_range.end, dims, buf_extents)
+            except (KeyError, ValueError):
+                return 256
         if isinstance(st, SharedDecl):
             return int(st.size)
         if isinstance(st, IfStmt):
-            found = _infer_coop_inner_dim(st.then_body, dims)
+            found = _infer_coop_inner_dim(st.then_body, dims, buf_extents)
             if found != 256:
                 return found
     return 256
@@ -400,6 +470,10 @@ class _MslEmitter:
             return f"static_cast<{mt}>({self._emit_expr(expr.expr, env_renames)})"
 
         if isinstance(expr, CallExpr):
+            if expr.callee == "numel" and len(expr.args) == 1 and isinstance(expr.args[0], IdentExpr):
+                return f"_numel_{expr.args[0].name}"
+            if expr.callee == "batch" and len(expr.args) == 1 and isinstance(expr.args[0], IdentExpr):
+                return f"_batch_{expr.args[0].name}"
             args = [self._emit_expr(a, env_renames) for a in expr.args]
             fn = expr.callee
             if fn == "silu":
@@ -418,7 +492,18 @@ class _MslEmitter:
     def _emit_dim_and_scalar_prolog(self) -> list[str]:
         lines: list[str] = []
         for dim_name, (buf_name, axis) in self.ir.dim_bindings.items():
-            lines.append(f"const uint {dim_name} = uint({buf_name}_shape[{axis}]);")
+            if axis >= 0:
+                lines.append(f"const uint {dim_name} = uint({buf_name}_shape[{axis}]);")
+            else:
+                lines.append(f"const uint {dim_name} = uint({buf_name}_shape[{buf_name}_ndim - {-axis}]);")
+        for buf_name in self.ir.queried_numels:
+            lines.append(f"uint _numel_{buf_name} = 1u;")
+            lines.append(f"for (int _d = 0; _d < {buf_name}_ndim; ++_d) {{ _numel_{buf_name} *= uint({buf_name}_shape[_d]); }}")
+        for buf_name in self.ir.queried_batches:
+            k = int(self.buffers[buf_name].get("trailing_rank", 0))
+            lines.append(f"uint _batch_{buf_name} = 1u;")
+            end_expr = f"{buf_name}_ndim" if k == 0 else f"({buf_name}_ndim - {k})"
+            lines.append(f"for (int _d = 0; _d < {end_expr}; ++_d) {{ _batch_{buf_name} *= uint({buf_name}_shape[_d]); }}")
         for sc in self.ir.scalars:
             mt = self._metal_type(sc["generic_dtype"])
             lines.append(f"const {mt} {sc['name']} = {sc['name']}__buf[0];")
