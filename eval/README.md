@@ -1,6 +1,15 @@
-# kernel-lang Evaluation Preregistration (`v1.0`)
+# kernel-lang Evaluation Preregistration (`v1.1`)
 
 `eval/preregistration.json` locks the 20-task evaluation suite and measurement protocol on **Day 1 — before any `lang/` compiler code exists** — to prevent benchmark cherry-picking or post-hoc task tuning.
+
+## Amendments
+
+- **`v1.1` (`2027-01-01`, from `v1.0`):**
+  - **Reason:** No paid API key.
+  - **Model & runner re-pin:** `protocol.authoring_model.primary_model` re-pinned from `claude-sonnet-4-20250514` to `claude-sonnet-5-5-medium`, run through `agy` headless, using the same model for both arms.
+  - **Agentic authoring & tool restriction:** Authoring is agentic via `agy`, with tools restricted to `compile` and `run`, the same for both arms.
+  - **Run logging:** Log tokens and attempts per run as `agy` reports them.
+  - **Unchanged:** Identical 20-task set, task definitions, shapes, tolerances, metrics, 3-attempt budget, and `±5%` equal-length documentation parity rules.
 
 ## Thermal Gating Disclosure
 
@@ -10,7 +19,7 @@
 
 ## Authoring & Logging Protocol
 
-- **Authoring model:** Pinned to `claude-sonnet-4-20250514` (`temperature=0.0`, `top_p=1.0`, zero web/human edits) prior to any M1 evaluation execution.
+- **Authoring model:** Re-pinned in `v1.1` (`2027-01-01`, reason: no paid API key) from `claude-sonnet-4-20250514` to `claude-sonnet-5-5-medium`, run through `agy` headless — same model for both arms. Authoring is agentic via `agy` with tools restricted to `compile` and `run` (same for both arms), logging tokens and attempts per run as `agy` reports them (`temperature=0.0`, `top_p=1.0`, zero web/human edits).
 - **Attempt budget:** Maximum **3 attempts** per task (`attempt_1`: zero-shot; `attempt_2..3`: repair from verbatim diagnostics and test receipts only).
 - **Metrics:** `pass@1` and `pass@3` across `compile`, `correctness`, and `perf`; `input_tokens`/`output_tokens`/`total_tokens`; `iterations_to_pass`; paired ABBA median diff + 95% CI + M1 Pro roofline BFU/MFU.
 - **Verbatim logging:** Mandatory append-only logging of every prompt, model response, compiler diagnostic JSON, correctness report, and benchmark trace with zero redaction or truncation.

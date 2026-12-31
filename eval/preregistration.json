@@ -1,6 +1,30 @@
 {
   "contract_version": "0.1",
-  "preregistration_version": "1.0",
+  "preregistration_version": "1.1",
+  "amendments": [
+    {
+      "version": "1.1",
+      "date": "2027-01-01",
+      "previous_version": "1.0",
+      "reason": "no paid API key",
+      "changes": {
+        "primary_model_from": "claude-sonnet-4-20250514",
+        "primary_model_to": "claude-sonnet-5-5-medium",
+        "runner": "agy headless",
+        "same_model_both_arms": true,
+        "authoring_mode": "agentic via agy",
+        "allowed_tools": ["compile", "run"],
+        "same_tools_both_arms": true,
+        "logging": "Log tokens and attempts per run as agy reports them."
+      },
+      "unchanged": [
+        "tasks",
+        "metrics",
+        "attempt_budget",
+        "equal_length_doc_protocol"
+      ]
+    }
+  ],
   "title": "kernel-lang Day-1 Preregistered 20-Task Kernel Evaluation Suite",
   "preregistered_before_compiler": true,
   "contract_ref": "lang/contract/v0.1.json",
@@ -14,8 +38,16 @@
   },
   "protocol": {
     "authoring_model": {
-      "primary_model": "claude-sonnet-4-20250514",
+      "primary_model": "claude-sonnet-5-5-medium",
       "candidate_default": "claude-sonnet-4-20250514",
+      "runner": "agy headless",
+      "same_model_both_arms": true,
+      "authoring_mode": "agentic via agy",
+      "allowed_tools": ["compile", "run"],
+      "same_tools_both_arms": true,
+      "token_and_attempt_logging": "Log tokens and attempts per run as agy reports them.",
+      "amendment_reason": "no paid API key",
+      "amended_date": "2027-01-01",
       "temperature": 0.0,
       "top_p": 1.0,
       "max_output_tokens": 8192,
