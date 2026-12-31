@@ -134,3 +134,32 @@
 | `T18` | `gemm_fp16_nt` | `gemm` | `fp16` | Deferred (post-M3) |
 | `T19` | `gemm_fp32_nn` | `gemm` | `fp32` | Deferred (post-M3) |
 | `T20` | `moe_topk_gather_weighted` | `moe` | `fp32, fp16` | Deferred (post-M3) |
+
+## Input Token Split Note (`agy` Preamble vs. Docs/Spec Prompt)
+
+### Measurement Method
+
+To split `agy`-reported `input_tokens` into `agy`'s built-in CLI/system/tool preamble versus the evaluation prompt (arm reference doc + protocol/task spec + repair receipts), three direct probe calls were run with the exact M2 invocation (`agy --model claude-sonnet-5-5-medium --output-format stream-json --disable-slash-commands -p <prompt>`) inside an isolated workspace with the identical `PreToolUse` (`matcher: "*"`) deny hook:
+
+1. **Trivial baseline probe** (`"Reply with the single word OK."`): `input_tokens = 35,802` (`cache_read_tokens = 11,482`, identical to every M2 eval attempt; `output_tokens = 4`). Excluding the ~7-token probe sentence, `agy`'s fixed CLI/system/tool preamble is `~35,795` tokens per call (`35,802` used below as the measured per-call baseline).
+2. **Baseline + `eval/docs/kernel_lang_spec.md`**: `input_tokens = 39,303` → delta **`+3,501` tokens** for the `kernel_lang` reference spec.
+3. **Baseline + `eval/docs/mlx_metal_kernel_guide.md`**: `input_tokens = 39,329` → delta **`+3,527` tokens** for the raw-MSL reference guide (`0.74%` difference in live Claude tokens, consistent with the `±5%` equal-length doc gate).
+
+### Per-Arm Input Token Split (PARTIAL Run: T01–T06)
+
+| Component | `kernel_lang` (`8` attempts) | `mlx_metal_kernel_raw_msl` (`6` attempts) | Delta (`kernel_lang - raw_msl`) |
+| --- | ---: | ---: | ---: |
+| Total `input_tokens` (verbatim from `eval_log.jsonl`) | `330,839` (`100.00%`) | `243,143` (`100.00%`) | `+87,696` |
+| `agy` CLI/system/tool preamble (`35,802` × attempts) | `286,416` (`86.57%`) | `214,812` (`88.35%`) | `+71,604` (`81.65%` of delta) |
+| Prompt payload (docs + protocol + task JSON + repairs) | `44,423` (`13.43%`) | `28,331` (`11.65%`) | `+16,092` (`18.35%` of delta) |
+| ↳ Arm reference doc (`3,501` × 8 vs. `3,527` × 6) | `28,008` (`8.47%`) | `21,162` (`8.70%`) | `+6,846` (`7.81%` of delta) |
+| ↳ Protocol header + task JSON + `T03` repair receipts | `16,415` (`4.96%`) | `7,169` (`2.95%`) | `+9,246` (`10.54%` of delta) |
+
+### What the Measurement Actually Shows
+
+The direct measurement **does not** support attributing `kernel_lang`'s extra `~88k` input tokens (`+87,696`: `330,839` vs. `243,143`) primarily to the language reference doc:
+
+- **Per attempt, both arms carry virtually identical reference-doc cost** under the equal-length doc protocol (`3,501` tokens for `kernel_lang_spec.md` vs. `3,527` tokens for `mlx_metal_kernel_guide.md`). Across the six Attempt-1 calls (`T01`–`T06`), `kernel_lang` actually used slightly **fewer** input tokens than raw MSL (`241,689` vs. `243,143`, `-1,454` tokens; mean `40,281.5` vs. `40,523.8` per task).
+- **The `+87,696` gap came almost entirely from `T03`'s two diagnostic repair retries** (`attempt 2: 44,558` + `attempt 3: 44,592` = `89,150` input tokens; `89,150 - 1,454 = 87,696`), caused by M1 lacking rank polymorphism (`x: [...]`). Inside that `+87,696` retry cost, **`81.65%` (`+71,604` tokens) is `agy` re-sending its `~35.8k`-token CLI/system/tool preamble twice**, `10.54%` (`+9,246`) is the task/repair JSON payloads, and only **`7.81%` (`+6,846`)** is re-sending the language reference doc twice.
+- **Honest tradeoff against output-token savings:** `kernel_lang` achieved a **`~2.70x` output-token reduction** across all 6 tasks (`1,636` vs. `4,413` output tokens; and **`~5.26x`**, `708` vs. `3,724`, on the 5 tasks both arms passed on Attempt 1). The real input-token costs to weigh against that output saving are: (1) **retry amplification** in `agy` headless (every failed attempt triggered by a language/expressibility gap adds `~44.6k` input tokens, mostly CLI preamble), and (2) in a standalone API deployment where raw MSL might omit a guide, shipping the `kernel-lang` reference spec costs `~3,501` input tokens per cold (uncached) call.
+
