@@ -1,0 +1,448 @@
+{
+  "contract_version": "0.1",
+  "preregistration_version": "1.0",
+  "title": "kernel-lang Day-1 Preregistered 20-Task Kernel Evaluation Suite",
+  "preregistered_before_compiler": true,
+  "contract_ref": "lang/contract/v0.1.json",
+  "machine_ref": "machine.json",
+  "thermal_gating_disclosure": {
+    "method": "ProcessInfo.thermalState",
+    "powermetrics_available": false,
+    "passwordless_sudo": false,
+    "gpu_freq_gating": "unavailable_no_sudo",
+    "statement": "GPU-frequency gating via powermetrics is unavailable because passwordless sudo is not enabled on this host. Thermal gating relies strictly on ProcessInfo.thermalState, discarding any trial where thermal state exceeds max_allowed_thermal_state and recording all discarded runs in thermal_report.discarded_throttled_runs."
+  },
+  "protocol": {
+    "authoring_model": {
+      "primary_model": "pinned_before_m1_eval_start",
+      "candidate_default": "claude-sonnet-4-20250514",
+      "temperature": 0.0,
+      "top_p": 1.0,
+      "max_output_tokens": 8192,
+      "prompting_protocol": "Fixed system prompt + equal-length arm reference doc + exact task specification. Attempt 1 is zero-shot; attempts 2-3 receive only verbatim compiler diagnostics JSON and correctness/runtime failure receipts from the immediately preceding attempt. No web search, no human edits, no cross-task memory."
+    },
+    "attempt_budget": {
+      "max_attempts": 3,
+      "attempt_1": "zero_shot",
+      "attempt_2": "diagnostic_repair_1",
+      "attempt_3": "diagnostic_repair_2"
+    },
+    "metrics": {
+      "pass_at_k": ["pass@1", "pass@3"],
+      "pass_stages": ["compile", "correctness", "perf"],
+      "token_counts": ["input_tokens", "output_tokens", "total_tokens"],
+      "iterations_to_pass": "Minimum attempt index in {1, 2, 3} passing compile+correctness+perf, or null on failure.",
+      "perf_measurement": "ABBA interleaved trials matching lang/contract/v0.1.json#/cli_schema/benchmark_result with paired_diff 95% bootstrap CI and M1 Pro roofline BFU/MFU."
+    },
+    "verbatim_logging_requirement": {
+      "mandatory": true,
+      "format": "append_only_jsonl_plus_artifacts",
+      "required_fields_per_attempt": [
+        "task_id",
+        "arm",
+        "attempt_index",
+        "timestamp_utc",
+        "model_id",
+        "prompt_text_verbatim",
+        "response_text_verbatim",
+        "input_tokens",
+        "output_tokens",
+        "total_tokens",
+        "compiler_diagnostics_json",
+        "correctness_report",
+        "benchmark_result_json"
+      ],
+      "no_redaction_or_truncation": true
+    },
+    "equal_length_doc_protocol": {
+      "arms": ["kernel_lang", "mlx_metal_kernel_raw_msl"],
+      "max_word_count_delta_pct": 5.0,
+      "max_token_count_delta_pct": 5.0,
+      "verification_gate": "A deterministic script MUST assert abs(words_a - words_b) / max(words_a, words_b) <= 0.05 AND abs(tokens_a - tokens_b) / max(tokens_a, tokens_b) <= 0.05 before any authoring trial starts."
+    },
+    "m0_scope_note": "In M0, running the raw-MSL authoring arm (and any LLM authoring trials requiring paid API keys) is explicitly skipped. M0 preregisters this 20-task benchmark suite and validates the local measurement/ABBA benchmarking harness only."
+  },
+  "tasks": [
+    {
+      "id": "T01",
+      "name": "vec_add",
+      "category": "elementwise",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [[1], [7], [31], [33], [127], [1000], [4096]],
+        "benchmark": [[4194304], [16777216]]
+      },
+      "reference_spec": {
+        "inputs": ["a: [N]", "b: [N]"],
+        "outputs": ["out: [N]"],
+        "math_formula": "out[i] = a[i] + b[i]",
+        "mlx_reference": "mx.add(a, b)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound. M_min = 3 * N * sizeof(T). Target >= 70% BFU on M1 Pro (~200 GB/s DRAM peak) and within +/-5% of native mx.add."
+    },
+    {
+      "id": "T02",
+      "name": "fused_silu_mul",
+      "category": "elementwise",
+      "dtypes": ["fp32", "fp16", "bf16"],
+      "shapes": {
+        "test": [[1, 13], [7, 31], [17, 257], [63, 129], [512, 4096]],
+        "benchmark": [[1024, 4096], [2048, 11008]]
+      },
+      "reference_spec": {
+        "inputs": ["gate: [M, D]", "up: [M, D]"],
+        "outputs": ["out: [M, D]"],
+        "math_formula": "out[i] = (gate[i] / (1 + exp(-gate[i]))) * up[i] (compute sigmoid in fp32)",
+        "mlx_reference": "(gate.astype(mx.float32) * mx.sigmoid(gate.astype(mx.float32)) * up.astype(mx.float32)).astype(gate.dtype)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound fused SwiGLU gate*up. M_min = 3 * M * D * sizeof(T) vs 5 * M * D * sizeof(T) unfused. Target >= 70% BFU and >= 1.25x over unfused eager MLX."
+    },
+    {
+      "id": "T03",
+      "name": "gelu_tanh_approx",
+      "category": "elementwise",
+      "dtypes": ["fp32", "fp16", "bf16"],
+      "shapes": {
+        "test": [[1], [15], [33], [255], [17, 257], [512, 4096]],
+        "benchmark": [[2048, 4096], [4096, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [...]"],
+        "outputs": ["out: [...]"],
+        "math_formula": "out = 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3))) in fp32",
+        "mlx_reference": "nn.gelu_approx(x.astype(mx.float32)).astype(x.dtype)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound. M_min = 2 * numel * sizeof(T). Target >= 65% BFU on M1 Pro with vectorized float4/half4 loads."
+    },
+    {
+      "id": "T04",
+      "name": "row_sum",
+      "category": "reduction",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [[1, 13], [7, 31], [17, 257], [63, 129], [512, 4096]],
+        "benchmark": [[1024, 4096], [4096, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [M, N]"],
+        "outputs": ["out: [M]"],
+        "math_formula": "out[r] = sum_{c=0..N-1} fp32(x[r, c])",
+        "mlx_reference": "mx.sum(x.astype(mx.float32), axis=-1).astype(x.dtype)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype} (fp32 accumulation; K-scaling applies for N > 256 in fp16)",
+      "perf_target_notes": "Memory-bound reduction. M_min = (M * N + M) * sizeof(T). Use simd_sum + threadgroup_reduce; target >= 65% BFU."
+    },
+    {
+      "id": "T05",
+      "name": "row_max",
+      "category": "reduction",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [[1, 13], [7, 31], [17, 257], [63, 129], [512, 4096]],
+        "benchmark": [[1024, 4096], [4096, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [M, N]"],
+        "outputs": ["out: [M]"],
+        "math_formula": "out[r] = max_{c=0..N-1} x[r, c] (must handle all-negative rows via -inf init)",
+        "mlx_reference": "mx.max(x, axis=-1)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound reduction. M_min = (M * N + M) * sizeof(T). Target >= 65% BFU with vectorized loads and simd_max."
+    },
+    {
+      "id": "T06",
+      "name": "row_l2_norm",
+      "category": "reduction",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [[1, 13], [7, 31], [17, 257], [63, 129], [512, 4096]],
+        "benchmark": [[1024, 4096], [4096, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [M, N]", "eps: f32 (1e-6)"],
+        "outputs": ["out: [M]"],
+        "math_formula": "out[r] = sqrt(sum_{c=0..N-1} fp32(x[r, c])^2 + eps)",
+        "mlx_reference": "mx.sqrt(mx.sum(mx.square(x.astype(mx.float32)), axis=-1) + eps).astype(x.dtype)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype} (fp32 accumulation; K-scaling applies for N > 256 in fp16)",
+      "perf_target_notes": "Single-pass fused square+sum+sqrt reduction. M_min = (M * N + M) * sizeof(T). Target >= 65% BFU."
+    },
+    {
+      "id": "T07",
+      "name": "softmax_last_axis",
+      "category": "softmax",
+      "dtypes": ["fp32", "fp16", "bf16"],
+      "shapes": {
+        "test": [[1, 13], [7, 31], [17, 257], [63, 129], [4, 128, 1024]],
+        "benchmark": [[2048, 4096], [4, 512, 2048]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [..., N]"],
+        "outputs": ["out: [..., N]"],
+        "math_formula": "m = max(x); y = exp(fp32(x) - m); out = y / sum(y)",
+        "mlx_reference": "mx.softmax(x.astype(mx.float32), axis=-1).astype(x.dtype)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound. M_min = 2 * numel * sizeof(T) when row fits registers/tg, else 3 * numel * sizeof(T). Target >= 60% BFU and parity with mx.softmax."
+    },
+    {
+      "id": "T08",
+      "name": "masked_causal_softmax",
+      "category": "softmax",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [[1, 7, 7], [2, 17, 17], [4, 63, 63], [4, 128, 128]],
+        "benchmark": [[16, 512, 512], [16, 1024, 1024]]
+      },
+      "reference_spec": {
+        "inputs": ["scores: [BH, S, S]", "scale: f32"],
+        "outputs": ["probs: [BH, S, S]"],
+        "math_formula": "s_ij = (j <= i) ? scores[b, i, j] * scale : -inf; probs[b, i, :] = softmax(s_i)",
+        "mlx_reference": "mask = mx.tril(mx.ones((S, S), dtype=mx.bool_)); mx.softmax(mx.where(mask, scores.astype(mx.float32) * scale, -mx.inf), axis=-1).astype(scores.dtype)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound fused scale+causal-mask+softmax avoiding materialized mask tensor. M_min = 2 * BH * S * S * sizeof(T) (upper triangle skipped). Target >= 60% BFU."
+    },
+    {
+      "id": "T09",
+      "name": "rmsnorm",
+      "category": "norm",
+      "dtypes": ["fp32", "fp16", "bf16"],
+      "shapes": {
+        "test": [[1, 13], [7, 31], [17, 257], [63, 129], [512, 4096]],
+        "benchmark": [[1024, 4096], [2048, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [M, D]", "weight: [D]", "eps: f32 (1e-6)"],
+        "outputs": ["out: [M, D]"],
+        "math_formula": "inv_rms = rsqrt(mean(fp32(x[r, :])^2) + eps); out[r, c] = x[r, c] * inv_rms * weight[c]",
+        "mlx_reference": "mx.fast.rms_norm(x, weight, eps)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound. M_min = (2 * M * D + D) * sizeof(T). Target >= 65% BFU and within +/-10% of mx.fast.rms_norm."
+    },
+    {
+      "id": "T10",
+      "name": "layernorm",
+      "category": "norm",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [[1, 13], [7, 31], [17, 257], [63, 129], [512, 4096]],
+        "benchmark": [[1024, 4096], [2048, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [M, D]", "weight: [D]", "bias: [D]", "eps: f32 (1e-5)"],
+        "outputs": ["out: [M, D]"],
+        "math_formula": "mu = mean(x); var = mean((x - mu)^2); out = ((x - mu) * rsqrt(var + eps)) * weight + bias (fp32 stats)",
+        "mlx_reference": "mx.fast.layer_norm(x, weight, bias, eps)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound. M_min = (2 * M * D + 2 * D) * sizeof(T). Single-pass Welford or cached-row stats; target >= 60% BFU and within +/-10% of mx.fast.layer_norm."
+    },
+    {
+      "id": "T11",
+      "name": "fused_residual_rmsnorm",
+      "category": "norm",
+      "dtypes": ["fp32", "fp16", "bf16"],
+      "shapes": {
+        "test": [[1, 13], [7, 31], [17, 257], [63, 129], [512, 4096]],
+        "benchmark": [[1024, 4096], [2048, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [M, D]", "residual: [M, D]", "weight: [D]", "eps: f32 (1e-6)"],
+        "outputs": ["normed: [M, D]", "updated_residual: [M, D]"],
+        "math_formula": "updated_residual = x + residual; normed = rmsnorm(updated_residual, weight, eps)",
+        "mlx_reference": "res = x + residual; normed = mx.fast.rms_norm(res, weight, eps); (normed, res)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound fusion eliminating extra residual round-trip. M_min = (4 * M * D + D) * sizeof(T) vs 5 * M * D unfused. Target >= 65% BFU and >= 1.15x vs unfused."
+    },
+    {
+      "id": "T12",
+      "name": "rope_neox",
+      "category": "rope",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [[1, 1, 7, 32], [2, 4, 17, 64], [1, 8, 33, 128]],
+        "benchmark": [[1, 32, 1024, 128], [4, 32, 512, 128]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [B, H, S, D]", "cos: [S, D/2]", "sin: [S, D/2]", "offset: i32"],
+        "outputs": ["out: [B, H, S, D]"],
+        "math_formula": "x1 = x[..., :D/2]; x2 = x[..., D/2:]; out1 = x1*cos - x2*sin; out2 = x2*cos + x1*sin",
+        "mlx_reference": "mx.fast.rope(x, dims=D, traditional=False, base=10000.0, scale=1.0, offset=offset)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound half-split rotation. M_min = (2 * B * H * S * D + S * D) * sizeof(T). Target >= 65% BFU and parity with mx.fast.rope(traditional=False)."
+    },
+    {
+      "id": "T13",
+      "name": "rope_interleaved",
+      "category": "rope",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [[1, 1, 7, 32], [2, 4, 17, 64], [1, 8, 33, 128]],
+        "benchmark": [[1, 32, 1024, 128], [4, 32, 512, 128]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [B, H, S, D]", "cos: [S, D/2]", "sin: [S, D/2]", "offset: i32"],
+        "outputs": ["out: [B, H, S, D]"],
+        "math_formula": "for k in 0..D/2-1: out[..., 2k] = x[..., 2k]*cos[k] - x[..., 2k+1]*sin[k]; out[..., 2k+1] = x[..., 2k+1]*cos[k] + x[..., 2k]*sin[k]",
+        "mlx_reference": "mx.fast.rope(x, dims=D, traditional=True, base=10000.0, scale=1.0, offset=offset)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound paired-even/odd rotation. M_min = (2 * B * H * S * D + S * D) * sizeof(T). Target >= 65% BFU with float2/half2 coalesced pair loads."
+    },
+    {
+      "id": "T14",
+      "name": "q4_group_dequant",
+      "category": "quantized",
+      "dtypes": ["fp16", "fp32"],
+      "shapes": {
+        "test": [[1, 64], [7, 128], [33, 256], [127, 512]],
+        "benchmark": [[4096, 4096], [11008, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["w_packed: [M, K/8] u32", "scales: [M, K/64] fp16/fp32", "biases: [M, K/64] fp16/fp32"],
+        "outputs": ["w_out: [M, K] fp16/fp32"],
+        "math_formula": "q = (w_packed[r, c//8] >> ((c%8)*4)) & 0xF; w_out[r, c] = fp32(q) * scales[r, c//64] + biases[r, c//64]",
+        "mlx_reference": "mx.dequantize(w_packed, scales, biases, group_size=64, bits=4)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound (write-dominated). M_min = M*K*0.5 + 2*(M*K/64)*sizeof(T) + M*K*sizeof(T). Target >= 65% BFU unpacking 8 nibbles per uint32 load."
+    },
+    {
+      "id": "T15",
+      "name": "q4_group_matvec",
+      "category": "quantized",
+      "dtypes": ["fp16", "fp32"],
+      "shapes": {
+        "test": [[1, 64], [7, 128], [33, 256], [129, 1024]],
+        "benchmark": [[4096, 4096], [11008, 4096]]
+      },
+      "reference_spec": {
+        "inputs": ["x: [1, K]", "w_packed: [N, K/8] u32", "scales: [N, K/64]", "biases: [N, K/64]"],
+        "outputs": ["y: [1, N]"],
+        "math_formula": "y[0, n] = sum_{k=0..K-1} fp32(x[0, k]) * (fp32(unpack4(w_packed, n, k)) * scales[n, k//64] + biases[n, k//64])",
+        "mlx_reference": "mx.quantized_matmul(x, w_packed, scales, biases, transpose=True, group_size=64, bits=4)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype} (fp32 accumulation; K-scaling applies for K > 256 in fp16)",
+      "perf_target_notes": "Core local-LLM decode bottleneck (memory-bound). M_min ~= N*K*0.5 + 2*(N*K/64)*sizeof(T) + (K+N)*sizeof(T). Target >= 65% BFU on M1 Pro (~130+ GB/s effective)."
+    },
+    {
+      "id": "T16",
+      "name": "flash_attn_decode_gqa",
+      "category": "attention",
+      "dtypes": ["fp16", "fp32"],
+      "shapes": {
+        "test": [
+          { "B": 1, "Hq": 4, "Hkv": 2, "Skv": 17, "D": 64 },
+          { "B": 1, "Hq": 8, "Hkv": 2, "Skv": 129, "D": 64 },
+          { "B": 2, "Hq": 8, "Hkv": 4, "Skv": 257, "D": 128 }
+        ],
+        "benchmark": [
+          { "B": 1, "Hq": 32, "Hkv": 8, "Skv": 2048, "D": 128 },
+          { "B": 1, "Hq": 32, "Hkv": 8, "Skv": 4096, "D": 128 }
+        ]
+      },
+      "reference_spec": {
+        "inputs": ["q: [B, Hq, 1, D]", "k: [B, Hkv, Skv, D]", "v: [B, Hkv, Skv, D]", "scale: f32 (1/sqrt(D))"],
+        "outputs": ["out: [B, Hq, 1, D]"],
+        "math_formula": "g = h // (Hq // Hkv); p = softmax(q[:, h] @ k[:, g]^T * scale); out[:, h] = p @ v[:, g] via online softmax in fp32",
+        "mlx_reference": "mx.fast.scaled_dot_product_attention(q, k, v, scale=scale)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype} (fp32 online-softmax accumulation)",
+      "perf_target_notes": "KV-cache bandwidth-bound decode attention. M_min ~= 2 * B * Hkv * Skv * D * sizeof(T). Split-KV or simdgroup-parallel online softmax; target >= 55% BFU."
+    },
+    {
+      "id": "T17",
+      "name": "flash_attn_prefill_causal",
+      "category": "attention",
+      "dtypes": ["fp16", "fp32"],
+      "shapes": {
+        "test": [
+          { "B": 1, "H": 4, "S": 17, "D": 64 },
+          { "B": 1, "H": 4, "S": 63, "D": 64 },
+          { "B": 2, "H": 8, "S": 129, "D": 128 }
+        ],
+        "benchmark": [
+          { "B": 1, "H": 16, "S": 512, "D": 128 },
+          { "B": 1, "H": 16, "S": 1024, "D": 128 }
+        ]
+      },
+      "reference_spec": {
+        "inputs": ["q: [B, H, S, D]", "k: [B, H, S, D]", "v: [B, H, S, D]", "scale: f32 (1/sqrt(D))"],
+        "outputs": ["out: [B, H, S, D]"],
+        "math_formula": "Causal tiled FlashAttention with online softmax; mask j > i to -inf; accumulate O in fp32 without materializing SxS matrix.",
+        "mlx_reference": "mx.fast.scaled_dot_product_attention(q, k, v, scale=scale, mask='causal')"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype} (fp32 online-softmax accumulation)",
+      "perf_target_notes": "Compute-bound for S >= 512. F_min ~= 2 * B * H * S^2 * D (causal halves flops). Target >= 35% MFU via simdgroup_mma tiling and O(S) DRAM IO."
+    },
+    {
+      "id": "T18",
+      "name": "gemm_fp16_nt",
+      "category": "gemm",
+      "dtypes": ["fp16"],
+      "shapes": {
+        "test": [[1, 1, 1], [7, 13, 31], [33, 65, 127], [256, 256, 256], [1, 4096, 4096]],
+        "benchmark": [[1024, 1024, 1024], [2048, 2048, 2048]]
+      },
+      "reference_spec": {
+        "inputs": ["a: [M, K] fp16", "b: [N, K] fp16"],
+        "outputs": ["c: [M, N] fp16"],
+        "math_formula": "c[m, n] = fp16(sum_{k=0..K-1} fp32(a[m, k]) * fp32(b[n, k]))",
+        "mlx_reference": "mx.matmul(a.astype(mx.float32), b.T.astype(mx.float32)).astype(mx.float16)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/fp16 (fp32 accumulator; K-scaling applies for K > 256)",
+      "perf_target_notes": "Compute-bound for large square GEMM (F_min = 2*M*N*K). Use threadgroup double-buffered tiles + simdgroup_mma 8x8. Target >= 45% MFU on M1 Pro FP16 peak (~10.6 TFLOP/s [ESTIMATED])."
+    },
+    {
+      "id": "T19",
+      "name": "gemm_fp32_nn",
+      "category": "gemm",
+      "dtypes": ["fp32"],
+      "shapes": {
+        "test": [[1, 1, 1], [7, 13, 31], [33, 65, 127], [256, 256, 256], [1, 4096, 4096]],
+        "benchmark": [[1024, 1024, 1024], [2048, 2048, 2048]]
+      },
+      "reference_spec": {
+        "inputs": ["a: [M, K] fp32", "b: [K, N] fp32"],
+        "outputs": ["c: [M, N] fp32"],
+        "math_formula": "c[m, n] = sum_{k=0..K-1} a[m, k] * b[k, n]",
+        "mlx_reference": "mx.matmul(a, b)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/fp32",
+      "perf_target_notes": "Compute-bound (F_min = 2*M*N*K). Use blocked threadgroup tiles + simdgroup_mma 8x8 fp32. Target >= 50% MFU on M1 Pro FP32 peak (~5.3 TFLOP/s [ESTIMATED])."
+    },
+    {
+      "id": "T20",
+      "name": "moe_topk_gather_weighted",
+      "category": "moe",
+      "dtypes": ["fp32", "fp16"],
+      "shapes": {
+        "test": [
+          { "T": 1, "E": 8, "K": 2, "D": 31 },
+          { "T": 7, "E": 8, "K": 2, "D": 129 },
+          { "T": 33, "E": 16, "K": 2, "D": 257 }
+        ],
+        "benchmark": [
+          { "T": 256, "E": 8, "K": 2, "D": 4096 },
+          { "T": 1024, "E": 8, "K": 2, "D": 4096 }
+        ]
+      },
+      "reference_spec": {
+        "inputs": ["expert_outputs: [T, K, D]", "topk_weights: [T, K] fp32", "token_order: [T] i32"],
+        "outputs": ["combined: [T, D]"],
+        "math_formula": "for t in 0..T-1: src = token_order[t]; combined[t, d] = sum_{k=0..K-1} fp32(expert_outputs[src, k, d]) * topk_weights[src, k]",
+        "mlx_reference": "gathered = expert_outputs[token_order].astype(mx.float32); w = topk_weights[token_order][..., None].astype(mx.float32); mx.sum(gathered * w, axis=1).astype(expert_outputs.dtype)"
+      },
+      "correctness_dtype_tolerance_ref": "lang/contract/v0.1.json#/correctness/tolerances/{dtype}",
+      "perf_target_notes": "Memory-bound fused gather + weighted top-k combine avoiding materialized [T, K, D] intermediate. M_min = (T * K * D + T * D) * sizeof(T) + (T * K + T) * 4. Target >= 65% BFU."
+    }
+  ]
+}
