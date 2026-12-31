@@ -1,8 +1,10 @@
-# Benchmark Report (PASS)
+# Benchmark Report (UNVERIFIED — Superseded Baseline)
+
+> **UNVERIFIED:** The `-85.0545%` result in this report (`Arm A` median `0.9960 ms` vs `Arm B` `0.1955 ms`) is **UNVERIFIED**. Arm A (`mlx_ref_row_sum`) did not execute native `mx.sum(x, axis=-1)`; it routed `fp16` input through a compiled `mx.sum(x.astype(mx.float32), axis=-1).astype(x.dtype)` cast wrapper in `kernels/baselines.py`. Do not cite this number as a comparison against native MLX `mx.sum`.
 
 - **Contract Version:** `0.2`
 - **Git Commit:** `299f44bedc87d7b382bb83513026dbd76be8bca3`
-- **Overall Result:** **PASS**
+- **Overall Result:** **UNVERIFIED** (originally recorded `PASS` against cast-wrapped reference)
 
 ## Thermal Gating Disclosure
 

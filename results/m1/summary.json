@@ -2,6 +2,7 @@
   "contract_version": "0.2",
   "target_abi": "mlx_metal_kernel",
   "thermal_gating_disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+  "notes": "UNVERIFIED: The recorded row_sum fp16 benchmark (-85.0545%, MLX ref 0.9960 ms vs kernel-lang 0.1955 ms) used a compiled fp32 cast wrapper in kernels/baselines.py rather than native mx.sum(x, axis=-1). Pending re-run against native MLX mx.sum.",
   "correctness_summary": {
     "vec_add": {
       "dtypes": [
@@ -125,7 +126,9 @@
       "discarded_swap_runs": 0,
       "swap_growth_flagged": false,
       "report_json": "results/m1/row_sum_fp16.json",
-      "report_md": "results/m1/row_sum_fp16.md"
+      "report_md": "results/m1/row_sum_fp16.md",
+      "status": "UNVERIFIED",
+      "notes": "UNVERIFIED: Arm A used compiled fp32 cast wrapper instead of native mx.sum(x, axis=-1)."
     }
   ],
   "doc_parity": {

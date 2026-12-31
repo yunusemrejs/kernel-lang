@@ -1,6 +1,8 @@
 # M1 Checkpoint Summary (`results/m1/`)
 
 > Thermal gating: `ProcessInfo.thermalState` only; GPU-frequency gating via `powermetrics` is unavailable (no passwordless sudo).
+>
+> **UNVERIFIED NOTICE (fp16 `row_sum`):** The `-85.0545%` (`0.9960 ms` vs `0.1955 ms`) `row_sum` `fp16` benchmark result below is **UNVERIFIED** — its Arm A reference (`kernels/baselines.py:row_sum`) wrapped `fp16` input in a compiled `cast(fp32) -> mx.sum -> cast(fp16)` path rather than native `mx.sum(x, axis=-1)`. Re-run against native MLX `mx.sum` pending.
 
 ## Correctness Summary (Contract v0.2 Tolerances: fp32 `1e-5`, fp16 `0.01`, bf16 `0.02`)
 
@@ -14,4 +16,4 @@
 | `vec_add` | `T01` | `fp32` | `[16777216]` | `1.0361` | `0.9783` | `-5.5995%` | `[-11.4860%, 0.2869%]` | `205.77` (`102.88%`) | `0.00` | `False` |
 | `vec_add` | `T01` | `fp16` | `[16777216]` | `0.6523` | `0.5993` | `-9.9332%` | `[-16.3071%, -3.5594%]` | `167.95` (`83.97%`) | `0.00` | `False` |
 | `row_sum` | `T04` | `fp32` | `[4096, 4096]` | `0.4394` | `0.4098` | `-7.8438%` | `[-11.2459%, -4.4417%]` | `163.77` (`81.88%`) | `0.00` | `False` |
-| `row_sum` | `T04` | `fp16` | `[4096, 4096]` | `0.9960` | `0.1955` | `-85.0545%` | `[-93.1626%, -76.9464%]` | `171.66` (`85.83%`) | `0.00` | `False` |
+| `row_sum` **(UNVERIFIED)** | `T04` | `fp16` | `[4096, 4096]` | `0.9960` | `0.1955` | `-85.0545%` **(UNVERIFIED)** | `[-93.1626%, -76.9464%]` | `171.66` (`85.83%`) | `0.00` | `False` |
