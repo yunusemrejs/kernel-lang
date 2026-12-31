@@ -1,0 +1,34 @@
+{
+  "passed": true,
+  "thresholds": {
+    "max_word_count_delta_pct": 5.0,
+    "max_token_count_delta_pct": 5.0
+  },
+  "arms": {
+    "kernel_lang": {
+      "path": "eval/docs/kernel_lang_spec.md",
+      "words": 1055,
+      "regex_tokens": 2429,
+      "bpe_tokens": 2437,
+      "chars": 7497
+    },
+    "mlx_metal_kernel_raw_msl": {
+      "path": "eval/docs/mlx_metal_kernel_guide.md",
+      "words": 1071,
+      "regex_tokens": 2375,
+      "bpe_tokens": 2413,
+      "chars": 7509
+    }
+  },
+  "deltas": {
+    "word_count_delta_pct": 1.4939,
+    "regex_token_count_delta_pct": 2.2231,
+    "bpe_token_count_delta_pct": 0.9848,
+    "bpe_tokenizer": "models/qwen3.5-9b-mlx-4bit/tokenizer.json"
+  },
+  "checks": {
+    "word_count_within_5pct": true,
+    "regex_token_count_within_5pct": true,
+    "bpe_token_count_within_5pct": true
+  }
+}
