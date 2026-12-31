@@ -1,0 +1,193 @@
+{
+  "contract_version": "0.1",
+  "git_commit": "2bf88442a4f9d53d87d90cb72415010405544006",
+  "versions": {
+    "python": "3.13.13",
+    "mlx": "0.33.0",
+    "numpy": "2.6.0",
+    "swift": "Apple Swift version 6.2.3 (swiftlang-6.2.3.3.21 clang-1700.6.3.2)",
+    "os": "macOS 27.3.1",
+    "os_build": "26C91"
+  },
+  "machine": {
+    "model_name": "MacBook Pro",
+    "model_identifier": "MacBookPro18,1",
+    "chip": "Apple M1 Pro",
+    "cpu": {
+      "total_cores": 10,
+      "performance_cores": 8,
+      "efficiency_cores": 2
+    },
+    "gpu_cores": 16,
+    "apple_gpu_family": 7,
+    "gpu": {
+      "cores": 16,
+      "api": "Metal 4",
+      "apple_gpu_family": 7
+    },
+    "memory_gb": 16,
+    "os": {
+      "name": "macOS",
+      "version": "27.3.1",
+      "build": "26C91"
+    },
+    "disk": {
+      "total_gib": 460,
+      "free_gib_at_setup": 23
+    },
+    "thermal_gating": {
+      "method": "ProcessInfo.thermalState",
+      "powermetrics_available": false,
+      "passwordless_sudo": false,
+      "gpu_freq_gating": "unavailable_no_sudo",
+      "note": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo)."
+    }
+  },
+  "thermal_report": {
+    "method": "ProcessInfo.thermalState",
+    "powermetrics_available": false,
+    "gpu_freq_gating": "unavailable_no_sudo",
+    "disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+    "pre_run_state": "fair",
+    "post_run_state": "fair",
+    "max_observed_state": "fair",
+    "discarded_throttled_runs": [
+      {
+        "trial_index": 0,
+        "arm": "abba_trial",
+        "thermal_state": "fair",
+        "thermal_state_before": "fair",
+        "thermal_state_after": "fair",
+        "timestamp_utc": "2026-12-31T17:09:36.624333Z",
+        "reason": "pre_trial_throttled"
+      },
+      {
+        "trial_index": 0,
+        "arm": "abba_trial",
+        "thermal_state": "fair",
+        "thermal_state_before": "fair",
+        "thermal_state_after": "fair",
+        "timestamp_utc": "2026-12-31T17:09:38.182060Z",
+        "reason": "pre_trial_throttled"
+      },
+      {
+        "trial_index": 0,
+        "arm": "abba_trial",
+        "thermal_state": "fair",
+        "thermal_state_before": "fair",
+        "thermal_state_after": "fair",
+        "timestamp_utc": "2026-12-31T17:09:39.702654Z",
+        "reason": "pre_trial_throttled"
+      },
+      {
+        "trial_index": 0,
+        "arm": "abba_trial",
+        "thermal_state": "fair",
+        "thermal_state_before": "fair",
+        "thermal_state_after": "fair",
+        "timestamp_utc": "2026-12-31T17:09:41.239722Z",
+        "reason": "pre_trial_throttled"
+      },
+      {
+        "trial_index": 0,
+        "arm": "abba_trial",
+        "thermal_state": "fair",
+        "thermal_state_before": "fair",
+        "thermal_state_after": "fair",
+        "timestamp_utc": "2026-12-31T17:09:42.766301Z",
+        "reason": "pre_trial_throttled"
+      }
+    ]
+  },
+  "config": {
+    "warmup_iters": 1,
+    "trials": 3,
+    "inner_iters": 10,
+    "interleaving": "ABBA",
+    "max_allowed_thermal_state": "nominal",
+    "cooldown_seconds": 1.5,
+    "max_throttled_retries": 4
+  },
+  "arms": {
+    "arm_a": {
+      "name": "mlx_softmax_last_axis_thermal_arm_a",
+      "backend": "mlx_metal",
+      "kernel_id": "softmax_last_axis",
+      "shape": [
+        1024,
+        4096
+      ],
+      "dtype": "fp32",
+      "raw_trial_ms": []
+    },
+    "arm_b": {
+      "name": "mlx_softmax_last_axis_thermal_arm_b",
+      "backend": "mlx_metal",
+      "kernel_id": "softmax_last_axis",
+      "shape": [
+        1024,
+        4096
+      ],
+      "dtype": "fp32",
+      "raw_trial_ms": []
+    }
+  },
+  "abba_trials": [],
+  "stats": {
+    "arm_a": {
+      "median": 0.0,
+      "mean": 0.0,
+      "stddev": 0.0,
+      "ci_95_low": 0.0,
+      "ci_95_high": 0.0,
+      "pct_diff": 0.0,
+      "ci_method": "student_t_95_mean",
+      "n": 0,
+      "t_crit_95": 0.0,
+      "ci_95_half_width": 0.0,
+      "note": "insufficient_samples"
+    },
+    "arm_b": {
+      "median": 0.0,
+      "mean": 0.0,
+      "stddev": 0.0,
+      "ci_95_low": 0.0,
+      "ci_95_high": 0.0,
+      "pct_diff": 0.0,
+      "ci_method": "student_t_95_mean",
+      "n": 0,
+      "t_crit_95": 0.0,
+      "ci_95_half_width": 0.0,
+      "note": "insufficient_samples"
+    },
+    "paired_diff": {
+      "median": 0.0,
+      "mean": 0.0,
+      "stddev": 0.0,
+      "ci_95_low": 0.0,
+      "ci_95_high": 0.0,
+      "pct_diff": 0.0,
+      "ci_method": "student_t_95_mean",
+      "n": 0,
+      "t_crit_95": 0.0,
+      "ci_95_half_width": 0.0,
+      "note": "insufficient_samples",
+      "pct_diff_median": 0.0,
+      "ci_95_pct_low": 0.0,
+      "ci_95_pct_high": 0.0,
+      "ci_95_half_width_pct": 0.0
+    }
+  },
+  "pass": true,
+  "pass_criteria": {
+    "correctness_passed": true,
+    "min_valid_trials": 0,
+    "valid_trials": 0,
+    "discarded_trials": 5,
+    "max_allowed_thermal_state": "nominal",
+    "notes": "M0 Checkpoint (c) live thermal throttling gate: heatup_seconds=65.5s, max_observed_state=fair, discarded_throttled_runs=5, trajectory=[0.0s:nominal -> 5.0s:nominal -> 10.1s:nominal -> 15.1s:nominal -> 20.2s:nominal -> 25.2s:nominal -> 30.2s:nominal -> 35.2s:nominal -> 40.3s:nominal -> 45.3s:nominal -> 50.4s:nominal -> 55.5s:nominal -> 60.5s:nominal -> 65.5s:fair].",
+    "heatup_seconds": 65.53,
+    "discarded_throttled_count": 5,
+    "max_observed_thermal_state": "fair"
+  }
+}
