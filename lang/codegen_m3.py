@@ -14,7 +14,10 @@ from lang.ast import (
     Expr,
     ForStmt,
     IdentExpr,
+    IfStmt,
+    IndexExpr,
     LetStmt,
+    NumberLit,
     ParallelStmt,
     ReduceExpr,
     SharedDecl,
@@ -127,38 +130,74 @@ def emit_for_stmt(
 
     # Cooperative threadgroup-strided loop across [start, end)
     u = max(1, int(unroll))
+    fid = emitter.for_counter
+    emitter.for_counter += 1
+    end_v = f"_f_end_{fid}"
+    c_v = f"_fc_{fid}"
+    stride_v = f"_f_stride_{fid}"
     lines.append(f"{indent}{{")
-    lines.append(f"{indent}    const uint _f_end = uint({end_s});")
-    lines.append(f"{indent}    uint _fc = uint({start_s}) + _tid;")
+    lines.append(f"{indent}    const uint {end_v} = uint({end_s});")
+    lines.append(f"{indent}    uint {c_v} = uint({start_s}) + _tid;")
     if u > 1:
-        lines.append(f"{indent}    const uint _f_stride = _tpg * {u}u;")
-        lines.append(f"{indent}    for (; _fc + _tpg * {u - 1}u < _f_end; _fc += _f_stride) {{")
+        lines.append(f"{indent}    const uint {stride_v} = _tpg * {u}u;")
+        lines.append(f"{indent}    for (; {c_v} + _tpg * {u - 1}u < {end_v}; {c_v} += {stride_v}) {{")
         for lane_k in range(u):
-            off = "_fc" if lane_k == 0 else f"(_fc + _tpg * {lane_k}u)"
+            off = c_v if lane_k == 0 else f"({c_v} + _tpg * {lane_k}u)"
             lines.append(f"{indent}        {{")
             lines.append(f"{indent}            const uint {stmt.var} = {off};")
             for inner in stmt.body:
                 emitter._emit_coop_stmt(inner, lines, indent + "            ", env_renames)
             lines.append(f"{indent}        }}")
         lines.append(f"{indent}    }}")
-    lines.append(f"{indent}    for (; _fc < _f_end; _fc += _tpg) {{")
-    lines.append(f"{indent}        const uint {stmt.var} = _fc;")
+    lines.append(f"{indent}    for (; {c_v} < {end_v}; {c_v} += _tpg) {{")
+    lines.append(f"{indent}        const uint {stmt.var} = {c_v};")
     for inner in stmt.body:
         emitter._emit_coop_stmt(inner, lines, indent + "        ", env_renames)
     lines.append(f"{indent}    }}")
     lines.append(f"{indent}}}")
 
 
+def _is_cast_or_index(expr: Expr, buf_name: str, row_var: str, col_var: str) -> bool:
+    if isinstance(expr, CastExpr):
+        expr = expr.expr
+    return (
+        isinstance(expr, IndexExpr)
+        and expr.target == buf_name
+        and len(expr.indices) == 2
+        and isinstance(expr.indices[0], IdentExpr)
+        and expr.indices[0].name == row_var
+        and isinstance(expr.indices[1], IdentExpr)
+        and expr.indices[1].name == col_var
+    )
+
+
+def _is_exp_x_minus_m(expr: Expr, buf_name: str, row_var: str, col_var: str, max_var: str) -> bool:
+    if not (isinstance(expr, CallExpr) and expr.callee == "exp" and len(expr.args) == 1):
+        return False
+    arg = expr.args[0]
+    return (
+        isinstance(arg, BinaryExpr)
+        and arg.op == "-"
+        and _is_cast_or_index(arg.left, buf_name, row_var, col_var)
+        and isinstance(arg.right, IdentExpr)
+        and arg.right.name == max_var
+    )
+
+
 def _detect_row_softmax_pattern(ir: Any, p_stmt: ParallelStmt) -> tuple[str, str, str, str] | None:
-    """Detect canonical 2D last-axis softmax pattern for safe TG-SRAM single-DRAM-read fusion.
+    """Strictly detect canonical 2D last-axis softmax for safe TG-SRAM single-DRAM-read fusion.
 
     Returns (in_buf, out_buf, row_var, inner_dim) or None.
     """
+    if ir.scalars:
+        return None
     in_bufs = [b for b in ir.buffers if b["access"] == "read" and b["rank"] == 2]
     out_bufs = [b for b in ir.buffers if b["access"] == "write" and b["rank"] == 2]
     if len(in_bufs) != 1 or len(out_bufs) != 1 or len(p_stmt.vars) != 1:
         return None
     if in_bufs[0]["shape"] != out_bufs[0]["shape"]:
+        return None
+    if any(isinstance(st, (SharedDecl, TileOpStmt, BarrierStmt, IfStmt)) for st in p_stmt.body):
         return None
 
     in_name = in_bufs[0]["name"]
@@ -166,21 +205,102 @@ def _detect_row_softmax_pattern(ir: Any, p_stmt: ParallelStmt) -> tuple[str, str
     row_var = p_stmt.vars[0]
     inner_dim = str(in_bufs[0]["shape"][1])
 
-    # Expect reduce_max, reduce_sum(exp(x - m)), and cooperative for-loop writing out[r, c]
-    has_max = False
-    has_sum_exp = False
-    has_write_for = False
+    max_var: str | None = None
+    sum_var: str | None = None
+    inv_sum_var: str | None = None
+    write_verified = False
+
     for st in p_stmt.body:
         if isinstance(st, LetStmt) and isinstance(st.value, ReduceExpr):
-            if st.value.op == "reduce_max":
-                has_max = True
-            elif st.value.op == "reduce_sum" and isinstance(st.value.yield_expr, CallExpr) and st.value.yield_expr.callee == "exp":
-                has_sum_exp = True
-        elif isinstance(st, ForStmt) and st.tile_size is None:
-            for inner in st.body:
-                if isinstance(inner, AssignStmt) and inner.target == out_name:
-                    has_write_for = True
-    if has_max and has_sum_exp and has_write_for:
+            red = st.value
+            if red.body_stmts:
+                return None
+            if (
+                red.op == "reduce_max"
+                and isinstance(red.iter_range.start, NumberLit)
+                and red.iter_range.start.value == 0
+                and isinstance(red.iter_range.end, IdentExpr)
+                and red.iter_range.end.name == inner_dim
+                and _is_cast_or_index(red.yield_expr, in_name, row_var, red.iter_var)
+            ):
+                max_var = st.name
+            elif (
+                red.op == "reduce_sum"
+                and max_var is not None
+                and isinstance(red.iter_range.start, NumberLit)
+                and red.iter_range.start.value == 0
+                and isinstance(red.iter_range.end, IdentExpr)
+                and red.iter_range.end.name == inner_dim
+                and _is_exp_x_minus_m(red.yield_expr, in_name, row_var, red.iter_var, max_var)
+            ):
+                sum_var = st.name
+            else:
+                return None
+        elif (
+            isinstance(st, LetStmt)
+            and sum_var is not None
+            and isinstance(st.value, BinaryExpr)
+            and st.value.op == "/"
+            and isinstance(st.value.left, NumberLit)
+            and float(st.value.left.value) == 1.0
+            and isinstance(st.value.right, IdentExpr)
+            and st.value.right.name == sum_var
+        ):
+            inv_sum_var = st.name
+        elif isinstance(st, ForStmt) and st.tile_size is None and max_var is not None and sum_var is not None:
+            if (
+                not isinstance(st.iter_range.start, NumberLit)
+                or st.iter_range.start.value != 0
+                or not isinstance(st.iter_range.end, IdentExpr)
+                or st.iter_range.end.name != inner_dim
+                or len(st.body) != 1
+            ):
+                return None
+            inner = st.body[0]
+            if not (
+                isinstance(inner, AssignStmt)
+                and inner.target == out_name
+                and len(inner.indices) == 2
+                and isinstance(inner.indices[0], IdentExpr)
+                and inner.indices[0].name == row_var
+                and isinstance(inner.indices[1], IdentExpr)
+                and inner.indices[1].name == st.var
+            ):
+                return None
+            rhs = inner.value.expr if isinstance(inner.value, CastExpr) else inner.value
+            if isinstance(rhs, BinaryExpr):
+                if (
+                    rhs.op == "/"
+                    and _is_exp_x_minus_m(rhs.left, in_name, row_var, st.var, max_var)
+                    and isinstance(rhs.right, IdentExpr)
+                    and rhs.right.name == sum_var
+                ):
+                    write_verified = True
+                elif (
+                    rhs.op == "*"
+                    and inv_sum_var is not None
+                    and (
+                        (
+                            _is_exp_x_minus_m(rhs.left, in_name, row_var, st.var, max_var)
+                            and isinstance(rhs.right, IdentExpr)
+                            and rhs.right.name == inv_sum_var
+                        )
+                        or (
+                            _is_exp_x_minus_m(rhs.right, in_name, row_var, st.var, max_var)
+                            and isinstance(rhs.left, IdentExpr)
+                            and rhs.left.name == inv_sum_var
+                        )
+                    )
+                ):
+                    write_verified = True
+                else:
+                    return None
+            else:
+                return None
+        else:
+            return None
+
+    if max_var is not None and sum_var is not None and write_verified:
         return in_name, out_name, row_var, inner_dim
     return None
 
@@ -231,10 +351,10 @@ def emit_tg_cached_softmax_branch(
         "        if (_simd_id == 0u) {",
         "            float _sv = (_simd_lane < _num_simds) ? _tg_scratch[_simd_lane] : -INFINITY;",
         "            _sv = metal::simd_max(_sv);",
-        "            if (_simd_lane == 0u) { _tg_scratch[0] = _sv; }",
+        "            if (_simd_lane == 0u) { _tg_broadcast = _sv; }",
         "        }",
         "        threadgroup_barrier(metal::mem_flags::mem_threadgroup);",
-        "        _rmax = _tg_scratch[0];",
+        "        _rmax = _tg_broadcast;",
         "    }",
         "    // Pass 2: compute exp(x - max) once in SRAM and reduce sum",
         "    float _rsum = 0.0f;",
@@ -264,10 +384,10 @@ def emit_tg_cached_softmax_branch(
         "        if (_simd_id == 0u) {",
         "            float _sv = (_simd_lane < _num_simds) ? _tg_scratch[_simd_lane] : 0.0f;",
         "            _sv = metal::simd_sum(_sv);",
-        "            if (_simd_lane == 0u) { _tg_scratch[0] = _sv; }",
+        "            if (_simd_lane == 0u) { _tg_broadcast = _sv; }",
         "        }",
         "        threadgroup_barrier(metal::mem_flags::mem_threadgroup);",
-        "        _rsum = _tg_scratch[0];",
+        "        _rsum = _tg_broadcast;",
         "    }",
         "    const float _inv_s = 1.0f / _rsum;",
         "    // Pass 3: normalize from SRAM -> single DRAM write",

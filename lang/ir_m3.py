@@ -8,6 +8,7 @@ from lang.ast import BarrierStmt, ForStmt, IdentExpr, NumberLit, SharedDecl, Til
 from lang.diagnostics import FixHint
 
 APPLE7_MAX_SHARED_BYTES = 32768
+APPLE7_RESERVED_SCRATCH_BYTES = 256  # _tg_scratch[32] + _tg_broadcast + alignment
 DTYPE_BYTES: dict[str, int] = {
     "f32": 4,
     "f16": 2,
@@ -51,10 +52,11 @@ def check_shared_decl(lowerer: Any, stmt: SharedDecl, env: dict[str, str], *, in
         return
     nbytes = stmt.size * DTYPE_BYTES[dt]
     new_total = lowerer.shared_memory_bytes + nbytes
-    if new_total > APPLE7_MAX_SHARED_BYTES:
+    if new_total + APPLE7_RESERVED_SCRATCH_BYTES > APPLE7_MAX_SHARED_BYTES:
         lowerer.diags.error(
             "KLE0112",
-            f"Threadgroup shared memory usage ({new_total} bytes) exceeds Apple7 hardware limit ({APPLE7_MAX_SHARED_BYTES} bytes).",
+            f"Threadgroup shared memory usage ({new_total} bytes + {APPLE7_RESERVED_SCRATCH_BYTES} bytes runtime scratch) "
+            f"exceeds Apple7 hardware limit ({APPLE7_MAX_SHARED_BYTES} bytes).",
             stmt.span,
             [FixHint(summary="Reduce tile/shared buffer element count or use a narrower element dtype (e.g. f16/bf16).")],
         )
@@ -253,6 +255,14 @@ def check_tile_op_stmt(lowerer: Any, stmt: TileOpStmt, env: dict[str, str], *, i
             )
             return
         sh_dt, sh_size, _ = lowerer.shared_buffers[src_e.name]
+        if isinstance(len_e, NumberLit) and not len_e.is_float and int(len_e.value) > sh_size:
+            lowerer.diags.error(
+                "KLE0112",
+                f"`tile_store` tile_len ({int(len_e.value)}) exceeds shared buffer '{src_e.name}' size ({sh_size}).",
+                len_e.span,
+                [FixHint(summary=f"Set tile_len <= {sh_size} or enlarge `shared {src_e.name}`.")],
+            )
+            return
         r_ssa, _ = lowerer._check_expr(row_e, env, expected="u32")
         c_ssa, _ = lowerer._check_expr(col_e, env, expected="u32")
         lowerer._check_expr(len_e, env, expected="u32")

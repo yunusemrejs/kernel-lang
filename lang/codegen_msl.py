@@ -239,7 +239,10 @@ class MlxMetalKernelArtifact:
             for rng in p_stmt.ranges:
                 outer_total *= _eval_dim_expr(rng.end, dims)
             red_expr = _find_first_reduce(p_stmt.body)
-            inner_n = _eval_dim_expr(red_expr.iter_range.end, dims) if red_expr is not None else 256
+            if red_expr is not None:
+                inner_n = _eval_dim_expr(red_expr.iter_range.end, dims)
+            else:
+                inner_n = _infer_coop_inner_dim(p_stmt.body, dims)
             if self.tune_config.tg_size is not None:
                 tg_x = int(self.tune_config.tg_size)
             elif inner_n <= 128:
@@ -294,7 +297,26 @@ def _find_first_reduce(stmts: Sequence[Stmt]) -> ReduceExpr | None:
             found = _find_first_reduce(st.then_body) or _find_first_reduce(st.else_body)
             if found is not None:
                 return found
+        elif isinstance(st, ForStmt):
+            found = _find_first_reduce(st.body)
+            if found is not None:
+                return found
     return None
+
+
+def _infer_coop_inner_dim(stmts: Sequence[Stmt], dims: dict[str, int]) -> int:
+    for st in stmts:
+        if isinstance(st, ForStmt):
+            if st.tile_size is not None:
+                return int(st.tile_size)
+            return _eval_dim_expr(st.iter_range.end, dims)
+        if isinstance(st, SharedDecl):
+            return int(st.size)
+        if isinstance(st, IfStmt):
+            found = _infer_coop_inner_dim(st.then_body, dims)
+            if found != 256:
+                return found
+    return 256
 
 
 def _find_reduce_in_expr(expr: Expr) -> ReduceExpr | None:
@@ -323,6 +345,7 @@ class _MslEmitter:
         self.shared_types: dict[str, str] = {}
         self.scalars: dict[str, dict[str, Any]] = {s["name"]: s for s in ir.scalars}
         self.reduce_counter = 0
+        self.for_counter = 0
 
     def _metal_type(self, type_name: str) -> str:
         if type_name in self.ir.type_params:
@@ -543,11 +566,11 @@ class _MslEmitter:
         )
         lines.append(f"{indent}        _sval = {simd_fn}(_sval);")
         lines.append(f"{indent}        if (_simd_lane == 0u) {{")
-        lines.append(f"{indent}            _tg_scratch[0] = static_cast<float>(_sval);")
+        lines.append(f"{indent}            _tg_broadcast = static_cast<float>(_sval);")
         lines.append(f"{indent}        }}")
         lines.append(f"{indent}    }}")
         lines.append(f"{indent}    threadgroup_barrier(metal::mem_flags::mem_threadgroup);")
-        lines.append(f"{indent}    {acc_var} = static_cast<{acc_type}>(_tg_scratch[0]);")
+        lines.append(f"{indent}    {acc_var} = static_cast<{acc_type}>(_tg_broadcast);")
         lines.append(f"{indent}}}")
         return acc_var
 
@@ -619,6 +642,7 @@ class _MslEmitter:
         lines.append("const uint _simd_id = simdgroup_index_in_threadgroup;")
         lines.append("const uint _num_simds = (_tpg + 31u) / 32u;")
         lines.append("threadgroup float _tg_scratch[32];")
+        lines.append("threadgroup float _tg_broadcast;")
 
         if len(p_stmt.vars) == 1:
             lines.append(f"const uint {p_stmt.vars[0]} = _tg_idx;")
