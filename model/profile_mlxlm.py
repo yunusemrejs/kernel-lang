@@ -16,10 +16,12 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.append(str(_REPO_ROOT))
 
+from harness.stats import summarize_series  # noqa: E402
 from model.telemetry import (  # noqa: E402
     M1_PRO_SPECS,
     capture_system_telemetry,
     ensure_clean_site_packages_import,
+    evaluate_run_flags,
     summarize_telemetry_delta,
 )
 
@@ -159,6 +161,7 @@ def _benchmark_context(
     pp_ms_samples: list[float] = []
     tg_ms_samples: list[float] = []
     peak_mem_bytes_list: list[int] = []
+    per_repeat_records: list[dict[str, Any]] = []
 
     before = capture_system_telemetry(_REPO_ROOT)
 
@@ -166,6 +169,7 @@ def _benchmark_context(
         mx.clear_cache()
         mx.reset_peak_memory()
         cache = model.make_cache()
+        rep_before = capture_system_telemetry(_REPO_ROOT)
 
         # Prefill timing (fresh cache -> prompt caching OFF)
         mx.synchronize()
@@ -176,7 +180,8 @@ def _benchmark_context(
         mx.synchronize()
         t_pp = time.perf_counter() - t0
 
-        pp_samples_ts.append(prompt_len / t_pp)
+        pp_ts = prompt_len / t_pp
+        pp_samples_ts.append(pp_ts)
         pp_ms_samples.append((t_pp * 1000.0) / prompt_len)
 
         # Matched-depth autoregressive decode timing with mlx_lm-style async_eval pipelining
@@ -192,31 +197,53 @@ def _benchmark_context(
         mx.synchronize()
         t_tg = time.perf_counter() - t1
 
-        tg_samples_ts.append(gen_tokens / t_tg)
+        tg_ts = gen_tokens / t_tg
+        tg_samples_ts.append(tg_ts)
         tg_ms_samples.append((t_tg * 1000.0) / gen_tokens)
-        peak_mem_bytes_list.append(int(mx.get_peak_memory()))
-        print(
-            f"  [ctx={prompt_len} rep {rep_i+1}/{repeats}] pp={prompt_len/t_pp:.2f} tok/s ({t_pp:.2f}s) "
-            f"| tg={gen_tokens/t_tg:.2f} tok/s ({t_tg:.2f}s) "
-            f"| peak={peak_mem_bytes_list[-1]/(1024**3):.2f} GiB",
-            flush=True,
-        )
+        peak_b = int(mx.get_peak_memory())
+        peak_mem_bytes_list.append(peak_b)
 
         del cache, logits, cur_tok, next_tok
         mx.clear_cache()
 
+        rep_after = capture_system_telemetry(_REPO_ROOT)
+        rep_delta = summarize_telemetry_delta(rep_before, rep_after)
+        rep_flags = evaluate_run_flags(rep_delta)
+        per_repeat_records.append(
+            {
+                "repeat_index": rep_i,
+                "prefill_ts": pp_ts,
+                "prefill_s": t_pp,
+                "decode_ts": tg_ts,
+                "decode_s": t_tg,
+                "peak_memory_bytes": peak_b,
+                "telemetry_summary": rep_delta,
+                "flags": rep_flags,
+            }
+        )
+        flag_tag = f" FLAGGED({','.join(rep_flags['reasons'])})" if rep_flags["flagged"] else " clean"
+        print(
+            f"  [ctx={prompt_len} rep {rep_i+1}/{repeats}] pp={pp_ts:.2f} tok/s ({t_pp:.2f}s) "
+            f"| tg={tg_ts:.2f} tok/s ({t_tg:.2f}s) "
+            f"| peak={peak_b/(1024**3):.2f} GiB{flag_tag}",
+            flush=True,
+        )
+
     after = capture_system_telemetry(_REPO_ROOT)
+    ctx_delta = summarize_telemetry_delta(before, after)
 
-    pp_avg = statistics.mean(pp_samples_ts)
-    pp_med = statistics.median(pp_samples_ts)
-    pp_std = statistics.stdev(pp_samples_ts) if len(pp_samples_ts) > 1 else 0.0
-    pp_ms_tok = 1000.0 / pp_avg
-    tg_avg = statistics.mean(tg_samples_ts)
-    tg_med = statistics.median(tg_samples_ts)
-    tg_std = statistics.stdev(tg_samples_ts) if len(tg_samples_ts) > 1 else 0.0
-    tg_ms_tok = 1000.0 / tg_avg
+    pp_stats = summarize_series(pp_samples_ts)
+    tg_stats = summarize_series(tg_samples_ts)
+    pp_avg = float(pp_stats["mean"])
+    pp_med = float(pp_stats["median"])
+    pp_std = float(pp_stats["stddev"])
+    pp_ms_tok = 1000.0 / pp_med if pp_med > 0 else 0.0
+    tg_avg = float(tg_stats["mean"])
+    tg_med = float(tg_stats["median"])
+    tg_std = float(tg_stats["stddev"])
+    tg_ms_tok = 1000.0 / tg_med if tg_med > 0 else 0.0
 
-    tg_weight_gbs = (text_bytes / (tg_ms_tok / 1000.0)) / 1e9 if text_bytes > 0 else 0.0
+    tg_weight_gbs = (text_bytes / (tg_ms_tok / 1000.0)) / 1e9 if (text_bytes > 0 and tg_ms_tok > 0) else 0.0
     tg_bfu_pct = (tg_weight_gbs / M1_PRO_SPECS["b_peak_gbs"]) * 100.0
     peak_mem_max = max(peak_mem_bytes_list) if peak_mem_bytes_list else 0
 
@@ -227,31 +254,43 @@ def _benchmark_context(
         "prefill_step_size": prefill_step_size,
         "prompt_caching": False,
         "prefill": {
-            "avg_ts": round(pp_avg, 3),
-            "median_ts": round(pp_med, 3),
-            "stddev_ts": round(pp_std, 3),
-            "samples_ts": [round(x, 3) for x in pp_samples_ts],
-            "ms_per_token": round(pp_ms_tok, 4),
-            "ms_per_layer": round(pp_ms_tok / n_layers, 4),
+            "n": int(pp_stats["n"]),
+            "avg_ts": pp_avg,
+            "median_ts": pp_med,
+            "stddev_ts": pp_std,
+            "ci_95_low": float(pp_stats["ci_95_low"]),
+            "ci_95_high": float(pp_stats["ci_95_high"]),
+            "ci_95_half_width": float(pp_stats["ci_95_half_width"]),
+            "ci_method": pp_stats["ci_method"],
+            "samples_ts": pp_samples_ts,
+            "ms_per_token": pp_ms_tok,
+            "ms_per_layer": pp_ms_tok / n_layers,
         },
         "decode": {
             "depth": prompt_len,
-            "avg_ts": round(tg_avg, 3),
-            "median_ts": round(tg_med, 3),
-            "stddev_ts": round(tg_std, 3),
-            "samples_ts": [round(x, 3) for x in tg_samples_ts],
-            "ms_per_token": round(tg_ms_tok, 4),
-            "ms_per_layer": round(tg_ms_tok / n_layers, 4),
-            "weight_stream_gbs": round(tg_weight_gbs, 2),
-            "weight_bfu_pct": round(tg_bfu_pct, 2),
+            "n": int(tg_stats["n"]),
+            "avg_ts": tg_avg,
+            "median_ts": tg_med,
+            "stddev_ts": tg_std,
+            "ci_95_low": float(tg_stats["ci_95_low"]),
+            "ci_95_high": float(tg_stats["ci_95_high"]),
+            "ci_95_half_width": float(tg_stats["ci_95_half_width"]),
+            "ci_method": tg_stats["ci_method"],
+            "samples_ts": tg_samples_ts,
+            "ms_per_token": tg_ms_tok,
+            "ms_per_layer": tg_ms_tok / n_layers,
+            "weight_stream_gbs": tg_weight_gbs,
+            "weight_bfu_pct": tg_bfu_pct,
         },
+        "per_repeat": per_repeat_records,
         "peak_memory_bytes": peak_mem_max,
-        "peak_memory_gb": round(peak_mem_max / 1e9, 4),
-        "peak_memory_gib": round(peak_mem_max / (1024**3), 4),
+        "peak_memory_gb": peak_mem_max / 1e9,
+        "peak_memory_gib": peak_mem_max / (1024**3),
         "peak_memory_per_repeat_bytes": peak_mem_bytes_list,
         "telemetry_before": before,
         "telemetry_after": after,
-        "telemetry_summary": summarize_telemetry_delta(before, after),
+        "telemetry_summary": ctx_delta,
+        "flags": evaluate_run_flags(ctx_delta),
     }
 
 
@@ -262,8 +301,15 @@ def main() -> int:
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--gen-tokens", type=int, default=128)
     parser.add_argument("--prefill-step-size", type=int, default=512)
+    parser.add_argument("--contexts", type=str, default="1k,8k", help="Comma-separated contexts: 1k,8k")
     parser.add_argument("--skip-8k", action="store_true")
     args = parser.parse_args()
+
+    wanted_contexts = [c.strip().lower() for c in args.contexts.split(",") if c.strip()]
+    if args.skip_8k and "8k" in wanted_contexts:
+        wanted_contexts.remove("8k")
+    run_1k = "1k" in wanted_contexts
+    run_8k = "8k" in wanted_contexts
 
     model_dir = args.model_dir.resolve()
     cfg_path = model_dir / "config.json"
@@ -304,26 +350,20 @@ def main() -> int:
     mx.synchronize()
     del warm_cache, warm_logits, tok
     mx.clear_cache()
-    print("Warmup complete; starting ctx=1024...", flush=True)
+    print(f"Warmup complete; starting contexts={wanted_contexts}...", flush=True)
 
-    ctx_1k = _benchmark_context(
-        model=model,
-        prompt_len=1024,
-        gen_tokens=args.gen_tokens,
-        repeats=args.repeats,
-        vocab_size=vocab_size,
-        n_layers=n_layers,
-        text_bytes=st_info["text_tensor_bytes"],
-        prefill_step_size=args.prefill_step_size,
-    )
+    ctx_1k: dict[str, Any] | None = None
+    ctx_8k: dict[str, Any] | None = None
 
-    def _build_payload(c1k: dict[str, Any], c8k: dict[str, Any] | None) -> dict[str, Any]:
-        last_after = (c8k or c1k)["telemetry_after"]
-        regimes: dict[str, Any] = {
-            "prefill_1k": c1k["prefill"],
-            "decode_1k": c1k["decode"],
-        }
-        contexts: dict[str, Any] = {"ctx_1k": c1k}
+    def _build_payload(c1k: dict[str, Any] | None, c8k: dict[str, Any] | None) -> dict[str, Any]:
+        last_ctx = c8k or c1k
+        last_after = last_ctx["telemetry_after"] if last_ctx else load_after
+        regimes: dict[str, Any] = {}
+        contexts: dict[str, Any] = {}
+        if c1k is not None:
+            regimes["prefill_1k"] = c1k["prefill"]
+            regimes["decode_1k"] = c1k["decode"]
+            contexts["ctx_1k"] = c1k
         if c8k is not None:
             regimes["prefill_8k"] = c8k["prefill"]
             regimes["decode_8k"] = c8k["decode"]
@@ -351,13 +391,22 @@ def main() -> int:
             "contexts": contexts,
         }
 
-    # Persist partial JSON immediately after 1k so progress survives if 8k hits RAM/swap pressure
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(_build_payload(ctx_1k, None), indent=2) + "\n", encoding="utf-8")
-    print(f"Saved partial 1k JSON to {args.out}; starting ctx=8192...", flush=True)
+    if run_1k:
+        ctx_1k = _benchmark_context(
+            model=model,
+            prompt_len=1024,
+            gen_tokens=args.gen_tokens,
+            repeats=args.repeats,
+            vocab_size=vocab_size,
+            n_layers=n_layers,
+            text_bytes=st_info["text_tensor_bytes"],
+            prefill_step_size=args.prefill_step_size,
+        )
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(_build_payload(ctx_1k, None), indent=2) + "\n", encoding="utf-8")
+        print(f"Saved partial 1k JSON to {args.out}", flush=True)
 
-    ctx_8k = None
-    if not args.skip_8k:
+    if run_8k:
         ctx_8k = _benchmark_context(
             model=model,
             prompt_len=8192,

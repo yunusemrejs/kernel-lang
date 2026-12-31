@@ -58,6 +58,7 @@ def _check_disk_guard(telemetry: dict[str, Any], stage: str, min_free_gib: float
 def main() -> int:
     parser = argparse.ArgumentParser(description="Download Qwen3.5-9B GGUF and MLX-4bit into models/")
     parser.add_argument("--gguf-dir", type=Path, default=DEFAULT_GGUF_DIR)
+    parser.add_argument("--gguf-file", type=str, default=GGUF_FILE)
     parser.add_argument("--mlx-dir", type=Path, default=DEFAULT_MLX_DIR)
     parser.add_argument("--skip-gguf", action="store_true")
     parser.add_argument("--skip-mlx", action="store_true")
@@ -67,19 +68,21 @@ def main() -> int:
     from huggingface_hub import hf_hub_download, snapshot_download
 
     before = capture_system_telemetry(_REPO_ROOT)
-    before_gib = _check_disk_guard(before, "pre-download", MIN_FREE_GIB + 12.0)
+    min_pre = MIN_FREE_GIB + (6.5 if args.skip_mlx else 12.0)
+    before_gib = _check_disk_guard(before, "pre-download", min_pre)
     print(f"[disk] Pre-download free: {before_gib:.2f} GiB", flush=True)
 
-    gguf_path = args.gguf_dir / GGUF_FILE
+    gguf_file = args.gguf_file
+    gguf_path = args.gguf_dir / gguf_file
     gguf_sec = 0.0
     if not args.skip_gguf:
         args.gguf_dir.mkdir(parents=True, exist_ok=True)
         t0 = time.perf_counter()
-        print(f"[1/2] Downloading {GGUF_REPO}/{GGUF_FILE} -> {gguf_path} ...", flush=True)
-        hf_hub_download(repo_id=GGUF_REPO, filename=GGUF_FILE, local_dir=str(args.gguf_dir))
+        print(f"[1/2] Downloading {GGUF_REPO}/{gguf_file} -> {gguf_path} ...", flush=True)
+        hf_hub_download(repo_id=GGUF_REPO, filename=gguf_file, local_dir=str(args.gguf_dir))
         gguf_sec = time.perf_counter() - t0
         mid = capture_system_telemetry(_REPO_ROOT)
-        _check_disk_guard(mid, "post-gguf", MIN_FREE_GIB + 6.5)
+        _check_disk_guard(mid, "post-gguf", MIN_FREE_GIB + (0.0 if args.skip_mlx else 6.5))
 
     mlx_sec = 0.0
     if not args.skip_mlx:
@@ -102,7 +105,7 @@ def main() -> int:
         "disk_guard_passed": after_gib >= MIN_FREE_GIB,
         "gguf": {
             "repo": GGUF_REPO,
-            "file": GGUF_FILE,
+            "file": gguf_file,
             "path": str(gguf_path),
             "exists": gguf_path.exists(),
             "bytes": gguf_bytes,

@@ -20,6 +20,55 @@ M1_PRO_SPECS: dict[str, Any] = {
     "unified_memory_gb": 16.0,
 }
 
+SWAP_FLAG_THRESHOLD_MB: float = 64.0
+
+# Exact Qwen3.5-9B projection shapes verified from GGUF tensor descriptors and MLX safetensors headers.
+# 32 layers = 24 linear_attention (GatedDeltaNet) + 8 full_attention (GQA + output gate).
+QWEN35_9B_PROJECTION_SHAPES: list[dict[str, Any]] = [
+    {
+        "name": "ffn_gate_up",
+        "k": 4096,
+        "n": 12288,
+        "ops_per_model": 64,
+        "role": "32L * (mlp.gate_proj + mlp.up_proj)",
+    },
+    {
+        "name": "ffn_down",
+        "k": 12288,
+        "n": 4096,
+        "ops_per_model": 32,
+        "role": "32L * mlp.down_proj",
+    },
+    {
+        "name": "qkv_and_q_proj",
+        "k": 4096,
+        "n": 8192,
+        "ops_per_model": 32,
+        "role": "24L linear_attn.in_proj_qkv + 8L full_attn.q_proj",
+    },
+    {
+        "name": "hidden_square",
+        "k": 4096,
+        "n": 4096,
+        "ops_per_model": 56,
+        "role": "24L linear_attn.(in_proj_z + out_proj) + 8L full_attn.o_proj",
+    },
+    {
+        "name": "full_attn_kv",
+        "k": 4096,
+        "n": 1024,
+        "ops_per_model": 16,
+        "role": "8L * (full_attn.k_proj + full_attn.v_proj)",
+    },
+    {
+        "name": "linear_attn_ab",
+        "k": 4096,
+        "n": 32,
+        "ops_per_model": 48,
+        "role": "24L * (linear_attn.in_proj_a + linear_attn.in_proj_b)",
+    },
+]
+
 
 def ensure_clean_site_packages_import(repo_root: Path = REPO_ROOT) -> dict[str, str]:
     """Ensure site-packages takes precedence over repo root so local `kernels/` never shadows HF `kernels`.
@@ -187,6 +236,55 @@ def summarize_telemetry_delta(before: dict[str, Any], after: dict[str, Any]) -> 
         "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
         "heavy_processes_before": before.get("top_processes_rss", [])[:5],
         "heavy_processes_after": after.get("top_processes_rss", [])[:5],
+    }
+
+
+def evaluate_run_flags(
+    delta: dict[str, Any],
+    swap_threshold_mb: float = SWAP_FLAG_THRESHOLD_MB,
+) -> dict[str, Any]:
+    """Flag a measurement run if swap grew by > swap_threshold_mb or thermalState left nominal."""
+    reasons: list[str] = []
+    swap_delta_mb = delta.get("swap_delta_mb")
+    swap_flag = isinstance(swap_delta_mb, (int, float)) and float(swap_delta_mb) > swap_threshold_mb
+    if swap_flag:
+        reasons.append(f"swap_delta_mb={float(swap_delta_mb):.2f}>{swap_threshold_mb:.1f}")
+
+    t_before = str(delta.get("thermal_before", "unknown"))
+    t_after = str(delta.get("thermal_after", "unknown"))
+    thermal_flag = (t_before != "nominal") or (t_after != "nominal")
+    if thermal_flag:
+        reasons.append(f"thermal={t_before}->{t_after}")
+
+    return {
+        "flagged": bool(swap_flag or thermal_flag),
+        "swap_flag": bool(swap_flag),
+        "thermal_flag": bool(thermal_flag),
+        "swap_threshold_mb": swap_threshold_mb,
+        "reasons": reasons,
+    }
+
+
+def wait_for_thermal_nominal(
+    max_wait_s: float = 60.0,
+    poll_s: float = 5.0,
+    repo_root: Path = REPO_ROOT,
+) -> dict[str, Any]:
+    """Poll ProcessInfo.thermalState until nominal or max_wait_s elapses (no sudo)."""
+    t0 = time.monotonic()
+    waited_s = 0.0
+    last = capture_system_telemetry(repo_root)
+    state = str(last.get("thermal", {}).get("thermal_state", "unknown"))
+    while state != "nominal" and (time.monotonic() - t0) < max_wait_s:
+        time.sleep(min(poll_s, max(0.5, max_wait_s - (time.monotonic() - t0))))
+        last = capture_system_telemetry(repo_root)
+        state = str(last.get("thermal", {}).get("thermal_state", "unknown"))
+        waited_s = time.monotonic() - t0
+    return {
+        "settled_nominal": state == "nominal",
+        "thermal_state": state,
+        "waited_s": round(waited_s, 2),
+        "telemetry": last,
     }
 
 

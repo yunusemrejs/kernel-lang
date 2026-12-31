@@ -1,0 +1,6009 @@
+{
+  "phase": "M0_STEP_A_LOWER_SWAP_REPROFILE",
+  "created_utc": "2026-12-31T19:25:04Z",
+  "hardware_specs": {
+    "device": "Apple M1 Pro",
+    "b_peak_gbs": 200.0,
+    "f_peak_tflops_fp16": 5.3,
+    "unified_memory_gb": 16.0
+  },
+  "thermal_gating_disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no sudo).",
+  "swap_flag_threshold_mb": 64.0,
+  "llama_bench_bin": "/Users/pg/signal-builds/kernel-lang/tmp/llama.cpp/build_clt/bin/llama-bench",
+  "pre_measurement_telemetry": {
+    "timestamp_utc": "2026-12-31T19:25:04Z",
+    "thermal": {
+      "thermal_state": "nominal",
+      "raw_value": 0,
+      "gpu_freq_gating": "unavailable_no_sudo"
+    },
+    "gpu_freq_gating": "unavailable_no_sudo",
+    "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+    "memory_pressure": {
+      "raw": "The system has 17179869184 (1048576 pages with a page size of 16384).\nSystem-wide memory free percentage: 72%",
+      "free_pct": 72,
+      "total_bytes": 17179869184,
+      "total_pages": 1048576
+    },
+    "swapusage": {
+      "raw": "vm.swapusage: total = 7168.00M  used = 6141.69M  free = 1026.31M  (encrypted)",
+      "total_mb": 7168.0,
+      "used_mb": 6141.69,
+      "free_mb": 1026.31
+    },
+    "disk_home": {
+      "raw": "Filesystem      Size    Used   Avail Capacity iused ifree %iused  Mounted on\n/dev/disk3s5   460Gi   369Gi    61Gi    86%    3.6M  638M    1%   /System/Volumes/Data",
+      "filesystem": "/dev/disk3s5",
+      "size": "460Gi",
+      "used": "369Gi",
+      "avail": "61Gi",
+      "capacity": "86%",
+      "avail_gib": 61.0
+    },
+    "top_processes_rss": [
+      {
+        "pid": 32790,
+        "rss_kb": 1608736,
+        "rss_mb": 1571.0,
+        "comm": "language_server"
+      },
+      {
+        "pid": 32806,
+        "rss_kb": 628496,
+        "rss_mb": 613.8,
+        "comm": "Antigravity Helper (Renderer)"
+      },
+      {
+        "pid": 54324,
+        "rss_kb": 242512,
+        "rss_mb": 236.8,
+        "comm": "agy"
+      },
+      {
+        "pid": 490,
+        "rss_kb": 235088,
+        "rss_mb": 229.6,
+        "comm": "Google Chrome"
+      },
+      {
+        "pid": 23047,
+        "rss_kb": 220496,
+        "rss_mb": 215.3,
+        "comm": "Grok Bot Helper (Renderer)"
+      },
+      {
+        "pid": 54785,
+        "rss_kb": 207968,
+        "rss_mb": 203.1,
+        "comm": "agy"
+      },
+      {
+        "pid": 23008,
+        "rss_kb": 155616,
+        "rss_mb": 152.0,
+        "comm": "Grok Bot"
+      },
+      {
+        "pid": 89908,
+        "rss_kb": 108032,
+        "rss_mb": 105.5,
+        "comm": "Google Chrome Helper (Aperitif Renderer)"
+      },
+      {
+        "pid": 66934,
+        "rss_kb": 85248,
+        "rss_mb": 83.2,
+        "comm": "python"
+      }
+    ],
+    "top_processes_raw": "PID    RSS COMM\n32790 1608736 language_server\n32806 628496 Antigravity Helper (Renderer)\n54324 242512 agy\n  490 235088 Google Chrome\n23047 220496 Grok Bot Helper (Renderer)\n54785 207968 agy\n23008 155616 Grok Bot\n89908 108032 Google Chrome Helper (Aperitif Renderer)\n66934  85248 python"
+  },
+  "run_log_1k": [
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "1k_and_d0",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          275.83
+        ],
+        "decode_0": [
+          30.1306
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 72,
+        "memory_pressure_free_pct_after": 55,
+        "swap_used_mb_before": 6141.69,
+        "swap_used_mb_after": 6125.69,
+        "swap_delta_mb": -16.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1609312,
+            "rss_mb": 1571.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 630256,
+            "rss_mb": 615.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 243040,
+            "rss_mb": 237.3,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 237696,
+            "rss_mb": 232.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 220768,
+            "rss_mb": 215.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 916704,
+            "rss_mb": 895.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 418944,
+            "rss_mb": 409.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 251856,
+            "rss_mb": 246.0,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 218576,
+            "rss_mb": 213.5,
+            "comm": "agy"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 179232,
+            "rss_mb": 175.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "decode_1k",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          29.9382
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 67,
+        "memory_pressure_free_pct_after": 50,
+        "swap_used_mb_before": 6125.69,
+        "swap_used_mb_after": 6125.69,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 917984,
+            "rss_mb": 896.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 421536,
+            "rss_mb": 411.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 251856,
+            "rss_mb": 246.0,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 218576,
+            "rss_mb": 213.5,
+            "comm": "agy"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 179232,
+            "rss_mb": 175.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 735008,
+            "rss_mb": 717.8,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 577056,
+            "rss_mb": 563.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 206464,
+            "rss_mb": 201.6,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 187424,
+            "rss_mb": 183.0,
+            "comm": "agy"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 169664,
+            "rss_mb": 165.7,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_1k",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          192.02842618409792
+        ],
+        "decode_1k": [
+          33.04682176046694
+        ]
+      },
+      "peak_memory_bytes": 5921789281,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 66,
+        "memory_pressure_free_pct_after": 33,
+        "swap_used_mb_before": 6125.69,
+        "swap_used_mb_after": 6136.31,
+        "swap_delta_mb": 10.62,
+        "swap_grew": true,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 735696,
+            "rss_mb": 718.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 577056,
+            "rss_mb": 563.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 206464,
+            "rss_mb": 201.6,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 187664,
+            "rss_mb": 183.3,
+            "comm": "agy"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 182208,
+            "rss_mb": 177.9,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 67228,
+            "rss_kb": 504080,
+            "rss_mb": 492.3,
+            "comm": "Unity"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 332336,
+            "rss_mb": 324.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 326656,
+            "rss_mb": 319.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 258544,
+            "rss_mb": 252.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 67235,
+            "rss_kb": 233200,
+            "rss_mb": 227.7,
+            "comm": "dotnet"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 27,
+        "memory_pressure_free_pct_after": 24,
+        "swap_used_mb_before": 6136.31,
+        "swap_used_mb_after": 6136.31,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 67165,
+            "rss_kb": 514528,
+            "rss_mb": 502.5,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 240800,
+            "rss_mb": 235.2,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 67183,
+            "rss_kb": 233120,
+            "rss_mb": 227.7,
+            "comm": "Blender"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 193136,
+            "rss_mb": 188.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 145776,
+            "rss_mb": 142.4,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 67228,
+            "rss_kb": 402832,
+            "rss_mb": 393.4,
+            "comm": "Unity"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 332240,
+            "rss_mb": 324.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 326112,
+            "rss_mb": 318.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 258512,
+            "rss_mb": 252.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 67235,
+            "rss_kb": 233200,
+            "rss_mb": 227.7,
+            "comm": "dotnet"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "1k_and_d0",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          235.898
+        ],
+        "decode_0": [
+          18.5544
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 63,
+        "memory_pressure_free_pct_after": 48,
+        "swap_used_mb_before": 6136.31,
+        "swap_used_mb_after": 8235.12,
+        "swap_delta_mb": 2098.81,
+        "swap_grew": true,
+        "disk_home_avail_gib_after": 59.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 67228,
+            "rss_kb": 529760,
+            "rss_mb": 517.3,
+            "comm": "Unity"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 332336,
+            "rss_mb": 324.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 326768,
+            "rss_mb": 319.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 258544,
+            "rss_mb": 252.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 67235,
+            "rss_kb": 233200,
+            "rss_mb": 227.7,
+            "comm": "dotnet"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 67228,
+            "rss_kb": 605792,
+            "rss_mb": 591.6,
+            "comm": "Unity"
+          },
+          {
+            "pid": 67421,
+            "rss_kb": 131376,
+            "rss_mb": 128.3,
+            "comm": "node"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 106144,
+            "rss_mb": 103.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 104240,
+            "rss_mb": 101.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 79488,
+            "rss_mb": 77.6,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": true,
+        "swap_flag": true,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": [
+          "swap_delta_mb=2098.81>64.0"
+        ]
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "1k_and_d0",
+      "round": 1,
+      "attempt": 1,
+      "is_retry": true,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          236.99
+        ],
+        "decode_0": [
+          20.886
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 76,
+        "memory_pressure_free_pct_after": 61,
+        "swap_used_mb_before": 7722.81,
+        "swap_used_mb_after": 7317.19,
+        "swap_delta_mb": -405.62,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 588864,
+            "rss_mb": 575.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 536416,
+            "rss_mb": 523.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 67438,
+            "rss_kb": 142960,
+            "rss_mb": 139.6,
+            "comm": "chrome-headless-shell"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 132784,
+            "rss_mb": 129.7,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 67421,
+            "rss_kb": 111248,
+            "rss_mb": 108.6,
+            "comm": "node"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1362064,
+            "rss_mb": 1330.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 598656,
+            "rss_mb": 584.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 182656,
+            "rss_mb": 178.4,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 162224,
+            "rss_mb": 158.4,
+            "comm": "agy"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 140336,
+            "rss_mb": 137.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "decode_1k",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          20.8501
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 79,
+        "memory_pressure_free_pct_after": 61,
+        "swap_used_mb_before": 7317.19,
+        "swap_used_mb_after": 7269.19,
+        "swap_delta_mb": -48.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1362064,
+            "rss_mb": 1330.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 598656,
+            "rss_mb": 584.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 182656,
+            "rss_mb": 178.4,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 162224,
+            "rss_mb": 158.4,
+            "comm": "agy"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 140336,
+            "rss_mb": 137.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1450000,
+            "rss_mb": 1416.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 616176,
+            "rss_mb": 601.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 241024,
+            "rss_mb": 235.4,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 199696,
+            "rss_mb": 195.0,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 155264,
+            "rss_mb": 151.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "1k_and_d0",
+      "round": 2,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          275.681
+        ],
+        "decode_0": [
+          30.0593
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 80,
+        "memory_pressure_free_pct_after": 62,
+        "swap_used_mb_before": 7269.19,
+        "swap_used_mb_after": 7141.19,
+        "swap_delta_mb": -128.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1450912,
+            "rss_mb": 1416.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 616176,
+            "rss_mb": 601.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 241024,
+            "rss_mb": 235.4,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 199696,
+            "rss_mb": 195.0,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 155264,
+            "rss_mb": 151.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 817680,
+            "rss_mb": 798.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 533520,
+            "rss_mb": 521.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 204880,
+            "rss_mb": 200.1,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 170160,
+            "rss_mb": 166.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 167408,
+            "rss_mb": 163.5,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "decode_1k",
+      "round": 2,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          29.853
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 76,
+        "memory_pressure_free_pct_after": 73,
+        "swap_used_mb_before": 7141.19,
+        "swap_used_mb_after": 7109.19,
+        "swap_delta_mb": -32.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 817872,
+            "rss_mb": 798.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 533520,
+            "rss_mb": 521.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 205024,
+            "rss_mb": 200.2,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 170160,
+            "rss_mb": 166.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 167456,
+            "rss_mb": 163.5,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1158768,
+            "rss_mb": 1131.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 583296,
+            "rss_mb": 569.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 223040,
+            "rss_mb": 217.8,
+            "comm": "agy"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 211280,
+            "rss_mb": 206.3,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 173184,
+            "rss_mb": 169.1,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_1k",
+      "round": 2,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          200.41819522888693
+        ],
+        "decode_1k": [
+          34.4814260045335
+        ]
+      },
+      "peak_memory_bytes": 5921789281,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 78,
+        "memory_pressure_free_pct_after": 37,
+        "swap_used_mb_before": 7109.19,
+        "swap_used_mb_after": 6813.12,
+        "swap_delta_mb": -296.07,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1158768,
+            "rss_mb": 1131.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 583312,
+            "rss_mb": 569.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 223040,
+            "rss_mb": 217.8,
+            "comm": "agy"
+          },
+          {
+            "pid": 54785,
+            "rss_kb": 211280,
+            "rss_mb": 206.3,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 173184,
+            "rss_mb": 169.1,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 868624,
+            "rss_mb": 848.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 309712,
+            "rss_mb": 302.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 303008,
+            "rss_mb": 295.9,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 221792,
+            "rss_mb": 216.6,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 178000,
+            "rss_mb": 173.8,
+            "comm": "agy"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 43,
+        "memory_pressure_free_pct_after": 36,
+        "swap_used_mb_before": 6973.12,
+        "swap_used_mb_after": 6813.12,
+        "swap_delta_mb": -160.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 943536,
+            "rss_mb": 921.4,
+            "comm": "language_server"
+          },
+          {
+            "pid": 68008,
+            "rss_kb": 524112,
+            "rss_mb": 511.8,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 508480,
+            "rss_mb": 496.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 178192,
+            "rss_mb": 174.0,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 151424,
+            "rss_mb": 147.9,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 868560,
+            "rss_mb": 848.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 68008,
+            "rss_kb": 519472,
+            "rss_mb": 507.3,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 309712,
+            "rss_mb": 302.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 302800,
+            "rss_mb": 295.7,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 217600,
+            "rss_mb": 212.5,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "1k_and_d0",
+      "round": 2,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          237.383
+        ],
+        "decode_0": [
+          20.9134
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 74,
+        "memory_pressure_free_pct_after": 68,
+        "swap_used_mb_before": 6813.12,
+        "swap_used_mb_after": 6757.12,
+        "swap_delta_mb": -56.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 868624,
+            "rss_mb": 848.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 309712,
+            "rss_mb": 302.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 303008,
+            "rss_mb": 295.9,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 221904,
+            "rss_mb": 216.7,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 179536,
+            "rss_mb": 175.3,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1110144,
+            "rss_mb": 1084.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 576352,
+            "rss_mb": 562.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 303040,
+            "rss_mb": 295.9,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 229600,
+            "rss_mb": 224.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 179776,
+            "rss_mb": 175.6,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "decode_1k",
+      "round": 2,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          20.8258
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 77,
+        "memory_pressure_free_pct_after": 57,
+        "swap_used_mb_before": 6757.12,
+        "swap_used_mb_after": 6757.12,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1110144,
+            "rss_mb": 1084.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 576352,
+            "rss_mb": 562.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 303040,
+            "rss_mb": 295.9,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 229600,
+            "rss_mb": 224.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 179840,
+            "rss_mb": 175.6,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1124560,
+            "rss_mb": 1098.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 581184,
+            "rss_mb": 567.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 303264,
+            "rss_mb": 296.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 237104,
+            "rss_mb": 231.5,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 179872,
+            "rss_mb": 175.7,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "1k_and_d0",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          275.614
+        ],
+        "decode_0": [
+          30.0661
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 78,
+        "memory_pressure_free_pct_after": 62,
+        "swap_used_mb_before": 6757.12,
+        "swap_used_mb_after": 6733.12,
+        "swap_delta_mb": -24.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1124560,
+            "rss_mb": 1098.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 581184,
+            "rss_mb": 567.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 303264,
+            "rss_mb": 296.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 237104,
+            "rss_mb": 231.5,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 179984,
+            "rss_mb": 175.8,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1189952,
+            "rss_mb": 1162.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 580848,
+            "rss_mb": 567.2,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 284256,
+            "rss_mb": 277.6,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 203392,
+            "rss_mb": 198.6,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 162896,
+            "rss_mb": 159.1,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "decode_1k",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          29.8976
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 76,
+        "memory_pressure_free_pct_after": 59,
+        "swap_used_mb_before": 6733.12,
+        "swap_used_mb_after": 6709.12,
+        "swap_delta_mb": -24.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1276144,
+            "rss_mb": 1246.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 580848,
+            "rss_mb": 567.2,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 284256,
+            "rss_mb": 277.6,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 203408,
+            "rss_mb": 198.6,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 164016,
+            "rss_mb": 160.2,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1402080,
+            "rss_mb": 1369.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 590480,
+            "rss_mb": 576.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 293184,
+            "rss_mb": 286.3,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 211664,
+            "rss_mb": 206.7,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 168624,
+            "rss_mb": 164.7,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_1k",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          199.88215931616256
+        ],
+        "decode_1k": [
+          33.43244951511417
+        ]
+      },
+      "peak_memory_bytes": 5921789281,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 78,
+        "memory_pressure_free_pct_after": 43,
+        "swap_used_mb_before": 6709.12,
+        "swap_used_mb_after": 6701.12,
+        "swap_delta_mb": -8.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1402080,
+            "rss_mb": 1369.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 590480,
+            "rss_mb": 576.6,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 293184,
+            "rss_mb": 286.3,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 211664,
+            "rss_mb": 206.7,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 168752,
+            "rss_mb": 164.8,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 71899,
+            "rss_kb": 589184,
+            "rss_mb": 575.4,
+            "comm": "Unity"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 562672,
+            "rss_mb": 549.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 522784,
+            "rss_mb": 510.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 71901,
+            "rss_kb": 235920,
+            "rss_mb": 230.4,
+            "comm": "dotnet"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 137536,
+            "rss_mb": 134.3,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 39,
+        "memory_pressure_free_pct_after": 33,
+        "swap_used_mb_before": 6701.12,
+        "swap_used_mb_after": 6701.12,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 71816,
+            "rss_kb": 513520,
+            "rss_mb": 501.5,
+            "comm": "python"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 508256,
+            "rss_mb": 496.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 397168,
+            "rss_mb": 387.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 284464,
+            "rss_mb": 277.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 71834,
+            "rss_kb": 245056,
+            "rss_mb": 239.3,
+            "comm": "Blender"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 71816,
+            "rss_kb": 507136,
+            "rss_mb": 495.2,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 504848,
+            "rss_mb": 493.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 71899,
+            "rss_kb": 491552,
+            "rss_mb": 480.0,
+            "comm": "Unity"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 403248,
+            "rss_mb": 393.8,
+            "comm": "language_server"
+          },
+          {
+            "pid": 71901,
+            "rss_kb": 235920,
+            "rss_mb": 230.4,
+            "comm": "dotnet"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "1k_and_d0",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          233.05
+        ],
+        "decode_0": [
+          20.3375
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 70,
+        "memory_pressure_free_pct_after": 55,
+        "swap_used_mb_before": 6701.12,
+        "swap_used_mb_after": 7397.94,
+        "swap_delta_mb": 696.82,
+        "swap_grew": true,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 71899,
+            "rss_kb": 671424,
+            "rss_mb": 655.7,
+            "comm": "Unity"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 563280,
+            "rss_mb": 550.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 522784,
+            "rss_mb": 510.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 71901,
+            "rss_kb": 235920,
+            "rss_mb": 230.4,
+            "comm": "dotnet"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 138656,
+            "rss_mb": 135.4,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 71899,
+            "rss_kb": 366128,
+            "rss_mb": 357.5,
+            "comm": "Unity"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 333168,
+            "rss_mb": 325.4,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 114240,
+            "rss_mb": 111.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 71997,
+            "rss_kb": 47440,
+            "rss_mb": 46.3,
+            "comm": "UnityShaderCompiler"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 46976,
+            "rss_mb": 45.9,
+            "comm": "Grok Bot"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": true,
+        "swap_flag": true,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": [
+          "swap_delta_mb=696.82>64.0"
+        ]
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "1k_and_d0",
+      "round": 3,
+      "attempt": 1,
+      "is_retry": true,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          237.412
+        ],
+        "decode_0": [
+          20.9468
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 35,
+        "memory_pressure_free_pct_after": 59,
+        "swap_used_mb_before": 7205.69,
+        "swap_used_mb_after": 6997.69,
+        "swap_delta_mb": -208.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 71899,
+            "rss_kb": 1840256,
+            "rss_mb": 1797.1,
+            "comm": "Unity"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 367632,
+            "rss_mb": 359.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 129280,
+            "rss_mb": 126.2,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 71901,
+            "rss_kb": 116304,
+            "rss_mb": 113.6,
+            "comm": "dotnet"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 107680,
+            "rss_mb": 105.2,
+            "comm": "language_server"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1385376,
+            "rss_mb": 1352.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 424752,
+            "rss_mb": 414.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 156912,
+            "rss_mb": 153.2,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 155472,
+            "rss_mb": 151.8,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 111360,
+            "rss_mb": 108.8,
+            "comm": "Grok Bot"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "decode_1k",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          20.8372
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 78,
+        "memory_pressure_free_pct_after": 59,
+        "swap_used_mb_before": 6997.69,
+        "swap_used_mb_after": 6917.69,
+        "swap_delta_mb": -80.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1385376,
+            "rss_mb": 1352.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 424752,
+            "rss_mb": 414.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 156912,
+            "rss_mb": 153.2,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 155472,
+            "rss_mb": 151.8,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 111744,
+            "rss_mb": 109.1,
+            "comm": "Grok Bot"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1614608,
+            "rss_mb": 1576.8,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 586896,
+            "rss_mb": 573.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 166832,
+            "rss_mb": 162.9,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 162320,
+            "rss_mb": 158.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 113904,
+            "rss_mb": 111.2,
+            "comm": "Grok Bot"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "1k_and_d0",
+      "round": 4,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          275.893
+        ],
+        "decode_0": [
+          30.1055
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 80,
+        "memory_pressure_free_pct_after": 61,
+        "swap_used_mb_before": 6917.69,
+        "swap_used_mb_after": 6813.69,
+        "swap_delta_mb": -104.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1614608,
+            "rss_mb": 1576.8,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 592416,
+            "rss_mb": 578.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 166832,
+            "rss_mb": 162.9,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 162320,
+            "rss_mb": 158.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 113904,
+            "rss_mb": 111.2,
+            "comm": "Grok Bot"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1160880,
+            "rss_mb": 1133.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 387792,
+            "rss_mb": 378.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 165632,
+            "rss_mb": 161.8,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 163024,
+            "rss_mb": 159.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 100896,
+            "rss_mb": 98.5,
+            "comm": "Grok Bot"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "decode_1k",
+      "round": 4,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          29.9314
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 76,
+        "memory_pressure_free_pct_after": 55,
+        "swap_used_mb_before": 6813.69,
+        "swap_used_mb_after": 6805.69,
+        "swap_delta_mb": -8.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1160912,
+            "rss_mb": 1133.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 387792,
+            "rss_mb": 378.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 165632,
+            "rss_mb": 161.8,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 163024,
+            "rss_mb": 159.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 100896,
+            "rss_mb": 98.5,
+            "comm": "Grok Bot"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1438432,
+            "rss_mb": 1404.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 415216,
+            "rss_mb": 405.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 170144,
+            "rss_mb": 166.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 167216,
+            "rss_mb": 163.3,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 101408,
+            "rss_mb": 99.0,
+            "comm": "Grok Bot"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_1k",
+      "round": 4,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          200.52904387015676
+        ],
+        "decode_1k": [
+          34.750835996842376
+        ]
+      },
+      "peak_memory_bytes": 5921789281,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 77,
+        "memory_pressure_free_pct_after": 45,
+        "swap_used_mb_before": 6805.69,
+        "swap_used_mb_after": 6805.69,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1438432,
+            "rss_mb": 1404.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 415216,
+            "rss_mb": 405.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 170144,
+            "rss_mb": 166.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 167216,
+            "rss_mb": 163.3,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 101408,
+            "rss_mb": 99.0,
+            "comm": "Grok Bot"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 964880,
+            "rss_mb": 942.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 461712,
+            "rss_mb": 450.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 155568,
+            "rss_mb": 151.9,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 148144,
+            "rss_mb": 144.7,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 86832,
+            "rss_mb": 84.8,
+            "comm": "Grok Bot"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 41,
+        "memory_pressure_free_pct_after": 36,
+        "swap_used_mb_before": 6805.69,
+        "swap_used_mb_after": 6805.69,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 952800,
+            "rss_mb": 930.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 72486,
+            "rss_kb": 504480,
+            "rss_mb": 492.7,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 438176,
+            "rss_mb": 427.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 153792,
+            "rss_mb": 150.2,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 123568,
+            "rss_mb": 120.7,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 964736,
+            "rss_mb": 942.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 72486,
+            "rss_kb": 500976,
+            "rss_mb": 489.2,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 461712,
+            "rss_mb": 450.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 155568,
+            "rss_mb": 151.9,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 148144,
+            "rss_mb": 144.7,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "1k_and_d0",
+      "round": 4,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          237.172
+        ],
+        "decode_0": [
+          20.9184
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 74,
+        "memory_pressure_free_pct_after": 64,
+        "swap_used_mb_before": 6805.69,
+        "swap_used_mb_after": 6693.62,
+        "swap_delta_mb": -112.07,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 964992,
+            "rss_mb": 942.4,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 461712,
+            "rss_mb": 450.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 155568,
+            "rss_mb": 151.9,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 148880,
+            "rss_mb": 145.4,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 86832,
+            "rss_mb": 84.8,
+            "comm": "Grok Bot"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1637104,
+            "rss_mb": 1598.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 540816,
+            "rss_mb": 528.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 235040,
+            "rss_mb": 229.5,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 179680,
+            "rss_mb": 175.5,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 159040,
+            "rss_mb": 155.3,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "decode_1k",
+      "round": 4,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          20.8097
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 78,
+        "memory_pressure_free_pct_after": 62,
+        "swap_used_mb_before": 6693.62,
+        "swap_used_mb_after": 6629.62,
+        "swap_delta_mb": -64.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1637104,
+            "rss_mb": 1598.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 540816,
+            "rss_mb": 528.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 235504,
+            "rss_mb": 230.0,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 179680,
+            "rss_mb": 175.5,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 159040,
+            "rss_mb": 155.3,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1639072,
+            "rss_mb": 1600.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 583552,
+            "rss_mb": 569.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 355568,
+            "rss_mb": 347.2,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 237888,
+            "rss_mb": 232.3,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 184336,
+            "rss_mb": 180.0,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "1k_and_d0",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          275.747
+        ],
+        "decode_0": [
+          30.0963
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 79,
+        "memory_pressure_free_pct_after": 54,
+        "swap_used_mb_before": 6629.62,
+        "swap_used_mb_after": 6629.62,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1639088,
+            "rss_mb": 1600.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 583552,
+            "rss_mb": 569.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 355568,
+            "rss_mb": 347.2,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 237936,
+            "rss_mb": 232.4,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 184336,
+            "rss_mb": 180.0,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 761920,
+            "rss_mb": 744.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 521280,
+            "rss_mb": 509.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 317488,
+            "rss_mb": 310.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 161712,
+            "rss_mb": 157.9,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23008,
+            "rss_kb": 96128,
+            "rss_mb": 93.9,
+            "comm": "Grok Bot"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "decode_1k",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          29.871
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 74,
+        "memory_pressure_free_pct_after": 54,
+        "swap_used_mb_before": 6629.62,
+        "swap_used_mb_after": 6629.62,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 762064,
+            "rss_mb": 744.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 521328,
+            "rss_mb": 509.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 317488,
+            "rss_mb": 310.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 161712,
+            "rss_mb": 157.9,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 96176,
+            "rss_mb": 93.9,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 797392,
+            "rss_mb": 778.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 524192,
+            "rss_mb": 511.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 318928,
+            "rss_mb": 311.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 178128,
+            "rss_mb": 174.0,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 97632,
+            "rss_mb": 95.3,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_1k",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          200.45560913264515
+        ],
+        "decode_1k": [
+          34.78211602793801
+        ]
+      },
+      "peak_memory_bytes": 5921789281,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 74,
+        "memory_pressure_free_pct_after": 34,
+        "swap_used_mb_before": 6629.62,
+        "swap_used_mb_after": 6573.56,
+        "swap_delta_mb": -56.06,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 797424,
+            "rss_mb": 778.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 524192,
+            "rss_mb": 511.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 318928,
+            "rss_mb": 311.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 178128,
+            "rss_mb": 174.0,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 98176,
+            "rss_mb": 95.9,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 441280,
+            "rss_mb": 430.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 248800,
+            "rss_mb": 243.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 203440,
+            "rss_mb": 198.7,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 178224,
+            "rss_mb": 174.0,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 145536,
+            "rss_mb": 142.1,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 38,
+        "memory_pressure_free_pct_after": 33,
+        "swap_used_mb_before": 6581.56,
+        "swap_used_mb_after": 6573.56,
+        "swap_delta_mb": -8.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 72887,
+            "rss_kb": 493056,
+            "rss_mb": 481.5,
+            "comm": "python"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 446784,
+            "rss_mb": 436.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 295440,
+            "rss_mb": 288.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 256544,
+            "rss_mb": 250.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 138368,
+            "rss_mb": 135.1,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 72887,
+            "rss_kb": 492448,
+            "rss_mb": 480.9,
+            "comm": "python"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 439824,
+            "rss_mb": 429.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 248800,
+            "rss_mb": 243.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 203440,
+            "rss_mb": 198.7,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 178224,
+            "rss_mb": 174.0,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "1k_and_d0",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_1k": [
+          237.307
+        ],
+        "decode_0": [
+          20.8597
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 70,
+        "memory_pressure_free_pct_after": 70,
+        "swap_used_mb_before": 6573.56,
+        "swap_used_mb_after": 6565.56,
+        "swap_delta_mb": -8.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 441472,
+            "rss_mb": 431.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 248800,
+            "rss_mb": 243.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 203440,
+            "rss_mb": 198.7,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 178592,
+            "rss_mb": 174.4,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 145600,
+            "rss_mb": 142.2,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32806,
+            "rss_kb": 566304,
+            "rss_mb": 553.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 530560,
+            "rss_mb": 518.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 235088,
+            "rss_mb": 229.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 190240,
+            "rss_mb": 185.8,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 178816,
+            "rss_mb": 174.6,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "decode_1k",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_1k": [
+          20.842
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 73,
+        "memory_pressure_free_pct_after": 57,
+        "swap_used_mb_before": 6565.56,
+        "swap_used_mb_after": 6541.56,
+        "swap_delta_mb": -24.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32806,
+            "rss_kb": 566304,
+            "rss_mb": 553.0,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 530672,
+            "rss_mb": 518.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 235088,
+            "rss_mb": 229.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 190240,
+            "rss_mb": 185.8,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 178880,
+            "rss_mb": 174.7,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1004688,
+            "rss_mb": 981.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 572912,
+            "rss_mb": 559.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 273504,
+            "rss_mb": 267.1,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 251120,
+            "rss_mb": 245.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 178880,
+            "rss_mb": 174.7,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    }
+  ],
+  "run_log_8k": [
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "prefill_8k",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          261.794
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 76,
+        "memory_pressure_free_pct_after": 62,
+        "swap_used_mb_before": 6509.56,
+        "swap_used_mb_after": 6453.5,
+        "swap_delta_mb": -56.06,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1042928,
+            "rss_mb": 1018.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 574288,
+            "rss_mb": 560.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 314960,
+            "rss_mb": 307.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 252304,
+            "rss_mb": 246.4,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 232864,
+            "rss_mb": 227.4,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1579120,
+            "rss_mb": 1542.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 615120,
+            "rss_mb": 600.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 331488,
+            "rss_mb": 323.7,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 316624,
+            "rss_mb": 309.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 256848,
+            "rss_mb": 250.8,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "decode_8k",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 2,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_8k": [
+          27.9987,
+          28.0695
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 80,
+        "memory_pressure_free_pct_after": 63,
+        "swap_used_mb_before": 6453.5,
+        "swap_used_mb_after": 6305.12,
+        "swap_delta_mb": -148.38,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1579120,
+            "rss_mb": 1542.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 615120,
+            "rss_mb": 600.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 331488,
+            "rss_mb": 323.7,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 316624,
+            "rss_mb": 309.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 256848,
+            "rss_mb": 250.8,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1451984,
+            "rss_mb": 1418.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 617568,
+            "rss_mb": 603.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 331568,
+            "rss_mb": 323.8,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 321328,
+            "rss_mb": 313.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 272208,
+            "rss_mb": 265.8,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_8k",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          109.73260113914947
+        ],
+        "decode_8k": [
+          32.68095606283513
+        ]
+      },
+      "peak_memory_bytes": 6375667053,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 78,
+        "memory_pressure_free_pct_after": 58,
+        "swap_used_mb_before": 6305.12,
+        "swap_used_mb_after": 7198.38,
+        "swap_delta_mb": 893.26,
+        "swap_grew": true,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1452016,
+            "rss_mb": 1418.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 617568,
+            "rss_mb": 603.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 331568,
+            "rss_mb": 323.8,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 321328,
+            "rss_mb": 313.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 272208,
+            "rss_mb": 265.8,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1121216,
+            "rss_mb": 1094.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 593728,
+            "rss_mb": 579.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 255520,
+            "rss_mb": 249.5,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 214720,
+            "rss_mb": 209.7,
+            "comm": "agy"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 150624,
+            "rss_mb": 147.1,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 37,
+        "memory_pressure_free_pct_after": 43,
+        "swap_used_mb_before": 6305.12,
+        "swap_used_mb_after": 7278.38,
+        "swap_delta_mb": 973.26,
+        "swap_grew": true,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 596800,
+            "rss_mb": 582.8,
+            "comm": "language_server"
+          },
+          {
+            "pid": 76842,
+            "rss_kb": 468736,
+            "rss_mb": 457.8,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 243232,
+            "rss_mb": 237.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 198752,
+            "rss_mb": 194.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 187520,
+            "rss_mb": 183.1,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1121216,
+            "rss_mb": 1094.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 593728,
+            "rss_mb": 579.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 255520,
+            "rss_mb": 249.5,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 214720,
+            "rss_mb": 209.7,
+            "comm": "agy"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 150624,
+            "rss_mb": 147.1,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": true,
+        "swap_flag": true,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": [
+          "swap_delta_mb=893.26>64.0",
+          "swap_delta_mb=973.26>64.0"
+        ]
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_8k",
+      "round": 1,
+      "attempt": 1,
+      "is_retry": true,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          195.7265223168686
+        ],
+        "decode_8k": [
+          32.83792112848618
+        ]
+      },
+      "peak_memory_bytes": 6375667053,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 80,
+        "memory_pressure_free_pct_after": 53,
+        "swap_used_mb_before": 7166.38,
+        "swap_used_mb_after": 6990.38,
+        "swap_delta_mb": -176.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1133344,
+            "rss_mb": 1106.8,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 596512,
+            "rss_mb": 582.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 258272,
+            "rss_mb": 252.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 215200,
+            "rss_mb": 210.2,
+            "comm": "agy"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 156288,
+            "rss_mb": 152.6,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 614352,
+            "rss_mb": 600.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 604928,
+            "rss_mb": 590.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 247904,
+            "rss_mb": 242.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 241152,
+            "rss_mb": 235.5,
+            "comm": "agy"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 166320,
+            "rss_mb": 162.4,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 45,
+        "memory_pressure_free_pct_after": 41,
+        "swap_used_mb_before": 7142.38,
+        "swap_used_mb_after": 6990.38,
+        "swap_delta_mb": -152.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 718400,
+            "rss_mb": 701.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 456528,
+            "rss_mb": 445.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 202560,
+            "rss_mb": 197.8,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 181616,
+            "rss_mb": 177.4,
+            "comm": "agy"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 95104,
+            "rss_mb": 92.9,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 614352,
+            "rss_mb": 600.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 604928,
+            "rss_mb": 590.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 247904,
+            "rss_mb": 242.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 241152,
+            "rss_mb": 235.5,
+            "comm": "agy"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 166320,
+            "rss_mb": 162.4,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "prefill_8k",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          226.461
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 79,
+        "memory_pressure_free_pct_after": 72,
+        "swap_used_mb_before": 6990.38,
+        "swap_used_mb_after": 6830.38,
+        "swap_delta_mb": -160.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 614352,
+            "rss_mb": 600.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 604928,
+            "rss_mb": 590.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 247904,
+            "rss_mb": 242.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 241184,
+            "rss_mb": 235.5,
+            "comm": "agy"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 166320,
+            "rss_mb": 162.4,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1228128,
+            "rss_mb": 1199.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 607568,
+            "rss_mb": 593.3,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 295920,
+            "rss_mb": 289.0,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 248832,
+            "rss_mb": 243.0,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 241312,
+            "rss_mb": 235.7,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "decode_8k",
+      "round": 1,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 2,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_8k": [
+          19.9652,
+          19.9806
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 82,
+        "memory_pressure_free_pct_after": 72,
+        "swap_used_mb_before": 6830.38,
+        "swap_used_mb_after": 6798.38,
+        "swap_delta_mb": -32.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1228128,
+            "rss_mb": 1199.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 607568,
+            "rss_mb": 593.3,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 302736,
+            "rss_mb": 295.6,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 248832,
+            "rss_mb": 243.0,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 241344,
+            "rss_mb": 235.7,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1271616,
+            "rss_mb": 1241.8,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 622016,
+            "rss_mb": 607.4,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 334320,
+            "rss_mb": 326.5,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 257712,
+            "rss_mb": 251.7,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 253264,
+            "rss_mb": 247.3,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "prefill_8k",
+      "round": 2,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          261.187
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 82,
+        "memory_pressure_free_pct_after": 64,
+        "swap_used_mb_before": 6798.38,
+        "swap_used_mb_after": 6774.38,
+        "swap_delta_mb": -24.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1271616,
+            "rss_mb": 1241.8,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 622016,
+            "rss_mb": 607.4,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 334320,
+            "rss_mb": 326.5,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 257712,
+            "rss_mb": 251.7,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 253264,
+            "rss_mb": 247.3,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 875792,
+            "rss_mb": 855.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 603424,
+            "rss_mb": 589.3,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 259856,
+            "rss_mb": 253.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 242208,
+            "rss_mb": 236.5,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 167632,
+            "rss_mb": 163.7,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_8k",
+      "round": 2,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          195.62714311233913
+        ],
+        "decode_8k": [
+          32.56136470835317
+        ]
+      },
+      "peak_memory_bytes": 6375667053,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 79,
+        "memory_pressure_free_pct_after": 45,
+        "swap_used_mb_before": 6774.38,
+        "swap_used_mb_after": 6686.38,
+        "swap_delta_mb": -88.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 875904,
+            "rss_mb": 855.4,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 603424,
+            "rss_mb": 589.3,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 259856,
+            "rss_mb": 253.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 242208,
+            "rss_mb": 236.5,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 170368,
+            "rss_mb": 166.4,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 984976,
+            "rss_mb": 961.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 615312,
+            "rss_mb": 600.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 355920,
+            "rss_mb": 347.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 247760,
+            "rss_mb": 242.0,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 247120,
+            "rss_mb": 241.3,
+            "comm": "agy"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 43,
+        "memory_pressure_free_pct_after": 43,
+        "swap_used_mb_before": 6774.38,
+        "swap_used_mb_after": 6686.38,
+        "swap_delta_mb": -88.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 78253,
+            "rss_kb": 505824,
+            "rss_mb": 494.0,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 446720,
+            "rss_mb": 436.2,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 428448,
+            "rss_mb": 418.4,
+            "comm": "language_server"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 218256,
+            "rss_mb": 213.1,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 192208,
+            "rss_mb": 187.7,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 984976,
+            "rss_mb": 961.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 615312,
+            "rss_mb": 600.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 78253,
+            "rss_kb": 506608,
+            "rss_mb": 494.7,
+            "comm": "python"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 355920,
+            "rss_mb": 347.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 247760,
+            "rss_mb": 242.0,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "prefill_8k",
+      "round": 2,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          226.459
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 80,
+        "memory_pressure_free_pct_after": 57,
+        "swap_used_mb_before": 6686.38,
+        "swap_used_mb_after": 6646.38,
+        "swap_delta_mb": -40.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 984976,
+            "rss_mb": 961.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 615312,
+            "rss_mb": 600.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 355920,
+            "rss_mb": 347.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 247760,
+            "rss_mb": 242.0,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 247136,
+            "rss_mb": 241.3,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1100096,
+            "rss_mb": 1074.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 624560,
+            "rss_mb": 609.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 364144,
+            "rss_mb": 355.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 253760,
+            "rss_mb": 247.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 249888,
+            "rss_mb": 244.0,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "prefill_8k",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          261.33
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 80,
+        "memory_pressure_free_pct_after": 61,
+        "swap_used_mb_before": 6646.38,
+        "swap_used_mb_after": 6518.38,
+        "swap_delta_mb": -128.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1100096,
+            "rss_mb": 1074.3,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 624560,
+            "rss_mb": 609.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 364144,
+            "rss_mb": 355.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 253760,
+            "rss_mb": 247.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 249952,
+            "rss_mb": 244.1,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 806368,
+            "rss_mb": 787.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 583760,
+            "rss_mb": 570.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 375888,
+            "rss_mb": 367.1,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 211456,
+            "rss_mb": 206.5,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 204368,
+            "rss_mb": 199.6,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "decode_8k",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 2,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_8k": [
+          28.0599,
+          28.1541
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 77,
+        "memory_pressure_free_pct_after": 64,
+        "swap_used_mb_before": 6518.38,
+        "swap_used_mb_after": 6486.38,
+        "swap_delta_mb": -32.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 60.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 806480,
+            "rss_mb": 787.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 583760,
+            "rss_mb": 570.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 375888,
+            "rss_mb": 367.1,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 211456,
+            "rss_mb": 206.5,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 204368,
+            "rss_mb": 199.6,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1066064,
+            "rss_mb": 1041.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 614672,
+            "rss_mb": 600.3,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 394832,
+            "rss_mb": 385.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 339152,
+            "rss_mb": 331.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 286512,
+            "rss_mb": 279.8,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_8k",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          195.18363008811838
+        ],
+        "decode_8k": [
+          32.89918862336995
+        ]
+      },
+      "peak_memory_bytes": 6375667053,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 80,
+        "memory_pressure_free_pct_after": 41,
+        "swap_used_mb_before": 6486.38,
+        "swap_used_mb_after": 6331.12,
+        "swap_delta_mb": -155.26,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1066064,
+            "rss_mb": 1041.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 614672,
+            "rss_mb": 600.3,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 394832,
+            "rss_mb": 385.6,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 339152,
+            "rss_mb": 331.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 286512,
+            "rss_mb": 279.8,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 905792,
+            "rss_mb": 884.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 602832,
+            "rss_mb": 588.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 286896,
+            "rss_mb": 280.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 231904,
+            "rss_mb": 226.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 203824,
+            "rss_mb": 199.0,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 41,
+        "memory_pressure_free_pct_after": 40,
+        "swap_used_mb_before": 6454.38,
+        "swap_used_mb_after": 6331.12,
+        "swap_delta_mb": -123.26,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 580976,
+            "rss_mb": 567.4,
+            "comm": "language_server"
+          },
+          {
+            "pid": 82164,
+            "rss_kb": 515328,
+            "rss_mb": 503.2,
+            "comm": "python"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 353168,
+            "rss_mb": 344.9,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 255280,
+            "rss_mb": 249.3,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 247648,
+            "rss_mb": 241.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 905792,
+            "rss_mb": 884.6,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 602832,
+            "rss_mb": 588.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 82164,
+            "rss_kb": 511872,
+            "rss_mb": 499.9,
+            "comm": "python"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 286896,
+            "rss_mb": 280.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 231904,
+            "rss_mb": 226.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "prefill_8k",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          226.572
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 77,
+        "memory_pressure_free_pct_after": 60,
+        "swap_used_mb_before": 6331.12,
+        "swap_used_mb_after": 6331.12,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 905952,
+            "rss_mb": 884.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 602832,
+            "rss_mb": 588.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 286896,
+            "rss_mb": 280.2,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 231904,
+            "rss_mb": 226.5,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 203824,
+            "rss_mb": 199.0,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 991488,
+            "rss_mb": 968.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 619664,
+            "rss_mb": 605.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 292144,
+            "rss_mb": 285.3,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 251616,
+            "rss_mb": 245.7,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 246240,
+            "rss_mb": 240.5,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "decode_8k",
+      "round": 3,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 2,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_8k": [
+          19.9734,
+          19.9873
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 78,
+        "memory_pressure_free_pct_after": 64,
+        "swap_used_mb_before": 6331.12,
+        "swap_used_mb_after": 6315.12,
+        "swap_delta_mb": -16.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 991488,
+            "rss_mb": 968.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 619664,
+            "rss_mb": 605.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 292144,
+            "rss_mb": 285.3,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 251616,
+            "rss_mb": 245.7,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 246240,
+            "rss_mb": 240.5,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1179888,
+            "rss_mb": 1152.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 601552,
+            "rss_mb": 587.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 309280,
+            "rss_mb": 302.0,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 259152,
+            "rss_mb": 253.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 246304,
+            "rss_mb": 240.5,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "prefill_8k",
+      "round": 4,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          261.294
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 79,
+        "memory_pressure_free_pct_after": 59,
+        "swap_used_mb_before": 6315.12,
+        "swap_used_mb_after": 6299.12,
+        "swap_delta_mb": -16.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1179888,
+            "rss_mb": 1152.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 601568,
+            "rss_mb": 587.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 309280,
+            "rss_mb": 302.0,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 259152,
+            "rss_mb": 253.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 246336,
+            "rss_mb": 240.6,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 885872,
+            "rss_mb": 865.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 605056,
+            "rss_mb": 590.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 243872,
+            "rss_mb": 238.2,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 199568,
+            "rss_mb": 194.9,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 178176,
+            "rss_mb": 174.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_8k",
+      "round": 4,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          195.49519365682585
+        ],
+        "decode_8k": [
+          32.87671760942071
+        ]
+      },
+      "peak_memory_bytes": 6375667053,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 76,
+        "memory_pressure_free_pct_after": 39,
+        "swap_used_mb_before": 6299.12,
+        "swap_used_mb_after": 6291.06,
+        "swap_delta_mb": -8.06,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 885872,
+            "rss_mb": 865.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 605056,
+            "rss_mb": 590.9,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 243920,
+            "rss_mb": 238.2,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 199568,
+            "rss_mb": 194.9,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 178176,
+            "rss_mb": 174.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 974000,
+            "rss_mb": 951.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 307040,
+            "rss_mb": 299.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 240816,
+            "rss_mb": 235.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 157056,
+            "rss_mb": 153.4,
+            "comm": "agy"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 149248,
+            "rss_mb": 145.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 39,
+        "memory_pressure_free_pct_after": 37,
+        "swap_used_mb_before": 6299.12,
+        "swap_used_mb_after": 6291.06,
+        "swap_delta_mb": -8.06,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32806,
+            "rss_kb": 551472,
+            "rss_mb": 538.5,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 83039,
+            "rss_kb": 510400,
+            "rss_mb": 498.4,
+            "comm": "python"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 427968,
+            "rss_mb": 417.9,
+            "comm": "language_server"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 145328,
+            "rss_mb": 141.9,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 133136,
+            "rss_mb": 130.0,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 974000,
+            "rss_mb": 951.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 83039,
+            "rss_kb": 509872,
+            "rss_mb": 497.9,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 307040,
+            "rss_mb": 299.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 240816,
+            "rss_mb": 235.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 157056,
+            "rss_mb": 153.4,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "prefill_8k",
+      "round": 4,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          226.513
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 75,
+        "memory_pressure_free_pct_after": 60,
+        "swap_used_mb_before": 6291.06,
+        "swap_used_mb_after": 6235.06,
+        "swap_delta_mb": -56.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 974000,
+            "rss_mb": 951.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 307040,
+            "rss_mb": 299.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 240816,
+            "rss_mb": 235.2,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 160288,
+            "rss_mb": 156.5,
+            "comm": "agy"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 149248,
+            "rss_mb": 145.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1164816,
+            "rss_mb": 1137.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 605904,
+            "rss_mb": 591.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 343776,
+            "rss_mb": 335.7,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 285824,
+            "rss_mb": 279.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 238032,
+            "rss_mb": 232.5,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "prefill_8k",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          261.329
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 78,
+        "memory_pressure_free_pct_after": 59,
+        "swap_used_mb_before": 6235.06,
+        "swap_used_mb_after": 6211.06,
+        "swap_delta_mb": -24.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 1164816,
+            "rss_mb": 1137.5,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 605936,
+            "rss_mb": 591.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 343776,
+            "rss_mb": 335.7,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 285840,
+            "rss_mb": 279.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 238048,
+            "rss_mb": 232.5,
+            "comm": "agy"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 798784,
+            "rss_mb": 780.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 611056,
+            "rss_mb": 596.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 245024,
+            "rss_mb": 239.3,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 189712,
+            "rss_mb": 185.3,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 160608,
+            "rss_mb": 156.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_0",
+      "regime_cmd": "decode_8k",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 2,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_8k": [
+          28.0441,
+          28.1266
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 76,
+        "memory_pressure_free_pct_after": 63,
+        "swap_used_mb_before": 6211.06,
+        "swap_used_mb_after": 6195.06,
+        "swap_delta_mb": -16.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 798928,
+            "rss_mb": 780.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 611056,
+            "rss_mb": 596.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 245024,
+            "rss_mb": 239.3,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 189712,
+            "rss_mb": 185.3,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 160608,
+            "rss_mb": 156.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 990880,
+            "rss_mb": 967.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 612032,
+            "rss_mb": 597.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 252992,
+            "rss_mb": 247.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 200032,
+            "rss_mb": 195.3,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 183584,
+            "rss_mb": 179.3,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "mlx_lm_4bit",
+      "regime_cmd": "ctx_8k",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          195.61660759775526
+        ],
+        "decode_8k": [
+          32.81576435402891
+        ]
+      },
+      "peak_memory_bytes": 6375667053,
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 77,
+        "memory_pressure_free_pct_after": 40,
+        "swap_used_mb_before": 6195.06,
+        "swap_used_mb_after": 6187.06,
+        "swap_delta_mb": -8.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 990880,
+            "rss_mb": 967.7,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 615184,
+            "rss_mb": 600.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 252992,
+            "rss_mb": 247.1,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 200032,
+            "rss_mb": 195.3,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 183584,
+            "rss_mb": 179.3,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 689232,
+            "rss_mb": 673.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 584400,
+            "rss_mb": 570.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 320208,
+            "rss_mb": 312.7,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 241536,
+            "rss_mb": 235.9,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 195584,
+            "rss_mb": 191.0,
+            "comm": "Google Chrome"
+          }
+        ]
+      },
+      "inner_repeat_telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 38,
+        "memory_pressure_free_pct_after": 39,
+        "swap_used_mb_before": 6195.06,
+        "swap_used_mb_after": 6187.06,
+        "swap_delta_mb": -8.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 620752,
+            "rss_mb": 606.2,
+            "comm": "language_server"
+          },
+          {
+            "pid": 87509,
+            "rss_kb": 487968,
+            "rss_mb": 476.5,
+            "comm": "python"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 215104,
+            "rss_mb": 210.1,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 149408,
+            "rss_mb": 145.9,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 142320,
+            "rss_mb": 139.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 689232,
+            "rss_mb": 673.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 584400,
+            "rss_mb": 570.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 87509,
+            "rss_kb": 487424,
+            "rss_mb": 476.0,
+            "comm": "python"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 320208,
+            "rss_mb": 312.7,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 241536,
+            "rss_mb": 235.9,
+            "comm": "agy"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "prefill_8k",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 1,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "prefill_8k": [
+          226.495
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 76,
+        "memory_pressure_free_pct_after": 58,
+        "swap_used_mb_before": 6187.06,
+        "swap_used_mb_after": 6187.06,
+        "swap_delta_mb": 0.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32790,
+            "rss_kb": 689520,
+            "rss_mb": 673.4,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 584400,
+            "rss_mb": 570.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 320208,
+            "rss_mb": 312.7,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 241936,
+            "rss_mb": 236.3,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 195584,
+            "rss_mb": 191.0,
+            "comm": "Google Chrome"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32806,
+            "rss_kb": 589504,
+            "rss_mb": 575.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 520160,
+            "rss_mb": 508.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 88008,
+            "rss_kb": 283280,
+            "rss_mb": 276.6,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 234240,
+            "rss_mb": 228.8,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 222016,
+            "rss_mb": 216.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    },
+    {
+      "runtime": "llama_q4_k_m",
+      "regime_cmd": "decode_8k",
+      "round": 5,
+      "attempt": 0,
+      "is_retry": false,
+      "repetitions": 2,
+      "returncode": 0,
+      "flash_attn_used": 1,
+      "extracted_samples_ts": {
+        "decode_8k": [
+          19.98,
+          19.9914
+        ]
+      },
+      "telemetry_summary": {
+        "thermal_before": "nominal",
+        "thermal_after": "nominal",
+        "memory_pressure_free_pct_before": 74,
+        "memory_pressure_free_pct_after": 64,
+        "swap_used_mb_before": 6187.06,
+        "swap_used_mb_after": 6171.06,
+        "swap_delta_mb": -16.0,
+        "swap_grew": false,
+        "disk_home_avail_gib_after": 61.0,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "heavy_processes_before": [
+          {
+            "pid": 32806,
+            "rss_kb": 589520,
+            "rss_mb": 575.7,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 32790,
+            "rss_kb": 520304,
+            "rss_mb": 508.1,
+            "comm": "language_server"
+          },
+          {
+            "pid": 88008,
+            "rss_kb": 283280,
+            "rss_mb": 276.6,
+            "comm": "agy"
+          },
+          {
+            "pid": 490,
+            "rss_kb": 234240,
+            "rss_mb": 228.8,
+            "comm": "Google Chrome"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 222016,
+            "rss_mb": 216.8,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ],
+        "heavy_processes_after": [
+          {
+            "pid": 32790,
+            "rss_kb": 1151952,
+            "rss_mb": 1125.0,
+            "comm": "language_server"
+          },
+          {
+            "pid": 32806,
+            "rss_kb": 623408,
+            "rss_mb": 608.8,
+            "comm": "Antigravity Helper (Renderer)"
+          },
+          {
+            "pid": 23047,
+            "rss_kb": 387056,
+            "rss_mb": 378.0,
+            "comm": "Grok Bot Helper (Renderer)"
+          },
+          {
+            "pid": 54324,
+            "rss_kb": 248496,
+            "rss_mb": 242.7,
+            "comm": "agy"
+          },
+          {
+            "pid": 89908,
+            "rss_kb": 228384,
+            "rss_mb": 223.0,
+            "comm": "Google Chrome Helper (Aperitif Renderer)"
+          }
+        ]
+      },
+      "flags": {
+        "flagged": false,
+        "swap_flag": false,
+        "thermal_flag": false,
+        "swap_threshold_mb": 64.0,
+        "reasons": []
+      },
+      "settle_wait_s": 0.0
+    }
+  ],
+  "formats": {
+    "llama_q4_0": {
+      "label": "llama.cpp_q4_0",
+      "path": "/Users/pg/signal-builds/kernel-lang/models/qwen3.5-9b-gguf/Qwen3.5-9B-Q4_0.gguf",
+      "architecture": "qwen35",
+      "n_layers": 32,
+      "tensor_count": 427,
+      "n_params": 8953803264,
+      "file_size_bytes": 5379417312,
+      "file_size_gb": 5.379417312,
+      "file_size_gib": 5.009972780942917,
+      "tensor_data_bytes": 5368449024,
+      "tensor_data_gb": 5.368449024,
+      "tensor_data_gib": 4.999757766723633,
+      "bpw_tensor": 4.796575368667828,
+      "bpw_file": 4.806375260558774
+    },
+    "llama_q4_k_m": {
+      "label": "llama.cpp_q4_k_m",
+      "path": "/Users/pg/signal-builds/kernel-lang/models/qwen3.5-9b-gguf/Qwen3.5-9B-Q4_K_M.gguf",
+      "architecture": "qwen35",
+      "n_layers": 32,
+      "tensor_count": 427,
+      "n_params": 8953803264,
+      "file_size_bytes": 5680522464,
+      "file_size_gb": 5.680522464,
+      "file_size_gib": 5.290398806333542,
+      "tensor_data_bytes": 5669554176,
+      "tensor_data_gb": 5.669554176,
+      "tensor_data_gib": 5.280183792114258,
+      "bpw_tensor": 5.065605315493338,
+      "bpw_file": 5.075405207384284
+    },
+    "mlx_4bit_g64": {
+      "label": "mlx_lm_4bit_g64",
+      "path": "/Users/pg/signal-builds/kernel-lang/models/qwen3.5-9b-mlx-4bit",
+      "bits": 4,
+      "group_size": 64,
+      "mode": "affine",
+      "n_layers": 32,
+      "shards": [
+        {
+          "name": "model-00001-of-00002.safetensors",
+          "bytes": 5349771292,
+          "gb": 5.3498
+        },
+        {
+          "name": "model-00002-of-00002.safetensors",
+          "bytes": 600449850,
+          "gb": 0.6004
+        }
+      ],
+      "safetensors_total_bytes": 5950221142,
+      "safetensors_total_gb": 5.9502,
+      "safetensors_total_gib": 5.5416,
+      "text_tensor_bytes": 5038041600,
+      "text_tensor_gb": 5.038,
+      "vision_tensor_bytes": 912020960,
+      "vision_tensor_gb": 0.912,
+      "total_logical_params": 9409813744,
+      "text_logical_params": 8953803264,
+      "vision_logical_params": 456010480,
+      "quantized_tensor_count": 250,
+      "unquantized_tensor_count": 510,
+      "effective_bpw_all": 5.0587,
+      "effective_bpw_text": 4.5014,
+      "theoretical_affine_bpw": 4.5
+    },
+    "comparison": {
+      "q4_0_minus_mlx_bpw": 0.29517536866782734,
+      "q4_0_within_0_3_bpw_of_mlx": true,
+      "q4_k_m_minus_mlx_bpw": 0.5642053154933375,
+      "q4_k_m_within_0_3_bpw_of_mlx": false
+    }
+  }
+}

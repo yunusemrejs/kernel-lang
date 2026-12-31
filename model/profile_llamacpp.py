@@ -16,9 +16,11 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.append(str(_REPO_ROOT))
 
+from harness.stats import summarize_series  # noqa: E402
 from model.telemetry import (  # noqa: E402
     M1_PRO_SPECS,
     capture_system_telemetry,
+    evaluate_run_flags,
     summarize_telemetry_delta,
 )
 
@@ -150,6 +152,7 @@ def _run_llama_bench(cmd: list[str], timeout: int = 1800) -> dict[str, Any]:
             parsed = json.loads(proc.stdout)
         except json.JSONDecodeError as exc:
             parse_error = repr(exc)
+    delta = summarize_telemetry_delta(before, after)
     return {
         "cmd": cmd,
         "returncode": proc.returncode,
@@ -158,7 +161,8 @@ def _run_llama_bench(cmd: list[str], timeout: int = 1800) -> dict[str, Any]:
         "stderr_tail": "\n".join(proc.stderr.splitlines()[-40:]),
         "telemetry_before": before,
         "telemetry_after": after,
-        "telemetry_summary": summarize_telemetry_delta(before, after),
+        "telemetry_summary": delta,
+        "flags": evaluate_run_flags(delta),
     }
 
 
@@ -238,29 +242,70 @@ def _run_perf_probe(gguf_path: Path, use_fa: int) -> dict[str, Any]:
 def _summarize_regime(
     row: dict[str, Any], n_layers: int, model_size_bytes: int, is_decode: bool
 ) -> dict[str, Any]:
-    avg_ts = float(row["avg_ts"])
-    stddev_ts = float(row.get("stddev_ts", 0.0))
-    ms_per_token = 1000.0 / avg_ts if avg_ts > 0 else 0.0
+    samples = [float(x) for x in row.get("samples_ts", [])]
+    if not samples and "avg_ts" in row:
+        samples = [float(row["avg_ts"])]
+    stats = summarize_series(samples)
+    avg_ts = float(stats["mean"])
+    median_ts = float(stats["median"])
+    stddev_ts = float(stats["stddev"])
+    ms_per_token = 1000.0 / median_ts if median_ts > 0 else 0.0
     ms_per_layer = ms_per_token / n_layers if n_layers > 0 else 0.0
-    samples = row.get("samples_ts", [])
-    median_ts = float(statistics.median(samples)) if samples else avg_ts
     out: dict[str, Any] = {
         "n_prompt": int(row.get("n_prompt", 0)),
         "n_gen": int(row.get("n_gen", 0)),
         "n_depth": int(row.get("n_depth", 0)),
         "flash_attn": int(row.get("flash_attn", 0)),
-        "avg_ts": round(avg_ts, 3),
-        "median_ts": round(median_ts, 3),
-        "stddev_ts": round(stddev_ts, 3),
+        "n": int(stats["n"]),
+        "avg_ts": avg_ts,
+        "median_ts": median_ts,
+        "stddev_ts": stddev_ts,
+        "ci_95_low": float(stats["ci_95_low"]),
+        "ci_95_high": float(stats["ci_95_high"]),
+        "ci_95_half_width": float(stats["ci_95_half_width"]),
+        "ci_method": stats["ci_method"],
         "samples_ts": samples,
-        "ms_per_token": round(ms_per_token, 4),
-        "ms_per_layer": round(ms_per_layer, 4),
+        "ms_per_token": ms_per_token,
+        "ms_per_layer": ms_per_layer,
     }
     if is_decode and ms_per_token > 0 and model_size_bytes > 0:
         achieved_gbs = (model_size_bytes / (ms_per_token / 1000.0)) / 1e9
-        out["weight_stream_gbs"] = round(achieved_gbs, 2)
-        out["weight_bfu_pct"] = round((achieved_gbs / M1_PRO_SPECS["b_peak_gbs"]) * 100.0, 2)
+        out["weight_stream_gbs"] = achieved_gbs
+        out["weight_bfu_pct"] = (achieved_gbs / M1_PRO_SPECS["b_peak_gbs"]) * 100.0
     return out
+
+
+def run_single_llama_regime(
+    gguf_path: Path,
+    regime: str,
+    repetitions: int = 1,
+    prefer_fa: bool = True,
+    use_probe_warmup_for_8k: bool = True,
+) -> dict[str, Any]:
+    """Run a single telemetry-bracketed llama-bench regime invocation for alternating low-swap profiling."""
+    base: list[str] = ["-m", str(gguf_path), "-r", str(repetitions)]
+    if regime == "prefill_1k":
+        base += ["-p", "1024", "-n", "0"]
+    elif regime == "prefill_8k":
+        if use_probe_warmup_for_8k and repetitions == 1:
+            # Warm Metal shaders + page in weights via 1 ubatch (512 tok) instead of a full 8192-tok warmup
+            base += ["-p", "512,8192", "-n", "0", "--no-warmup"]
+        else:
+            base += ["-p", "8192", "-n", "0"]
+    elif regime == "decode_0":
+        base += ["-p", "0", "-n", "128"]
+    elif regime == "decode_1k":
+        base += ["-d", "1024", "-p", "0", "-n", "128"]
+    elif regime == "decode_8k":
+        base += ["-d", "8192", "-p", "0", "-n", "128"]
+    elif regime == "1k_and_d0":
+        base += ["-p", "1024", "-n", "128"]
+    else:
+        raise ValueError(f"Unknown llama regime: {regime}")
+    res = _run_llama_bench_with_fa_fallback(base, prefer_fa=prefer_fa)
+    res["requested_regime"] = regime
+    res["repetitions"] = repetitions
+    return res
 
 
 def _capture_abi_diagnostic() -> dict[str, Any]:
