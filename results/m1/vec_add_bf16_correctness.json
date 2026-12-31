@@ -1,0 +1,221 @@
+{
+  "contract_version": "0.2",
+  "kernel_file": "kernels/m1/vec_add.x",
+  "ref_file": "kernels/m1/vec_add_ref.py",
+  "kernel_name": "vec_add",
+  "kernel_kind": "elementwise",
+  "target_abi": "mlx_metal_kernel",
+  "thermal_gating_disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+  "compile_diagnostics": {
+    "contract_version": "0.1",
+    "ok": true,
+    "target": "mlx_metal_kernel",
+    "diagnostics": []
+  },
+  "codegen_abi": {
+    "name": "vec_add",
+    "input_names": [
+      "a",
+      "b"
+    ],
+    "output_names": [
+      "out"
+    ],
+    "source": "const uint N = uint(a_shape[0]);\nconst uint _total = uint(N);\nconst uint _base = thread_position_in_grid.x * 4u;\nif (_base + 3u < _total) {\n    #pragma unroll\n    for (uint _u = 0u; _u < 4u; ++_u) {\n        const uint _flat = _base + _u;\n        const uint i = _flat;\n        out[i] = (a[i] + b[i]);\n    }\n} else {\n    for (uint _u = 0u; _u < 4u; ++_u) {\n        const uint _flat = _base + _u;\n        if (_flat < _total) {\n            const uint i = _flat;\n            out[i] = (a[i] + b[i]);\n        }\n    }\n}\n",
+    "header": "",
+    "template": [
+      [
+        "T",
+        "mx.float32"
+      ]
+    ],
+    "grid": [
+      "N",
+      1,
+      1
+    ],
+    "threadgroup": [
+      256,
+      1,
+      1
+    ],
+    "output_shapes": [
+      [
+        "N"
+      ]
+    ],
+    "output_dtypes": [
+      "mx.float32"
+    ],
+    "ensure_row_contiguous": true
+  },
+  "correctness": {
+    "passed": true,
+    "total_checks": 10,
+    "passed_checks": 10,
+    "failed_checks": 0,
+    "checks": [
+      {
+        "dtype": "bf16",
+        "shape": [
+          1
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 1,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          7
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 7,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          15
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 15,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          31
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 31,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          33
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 33,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          127
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 127,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          255
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 255,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          1000
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 1000,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          1024
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 1024,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          4096
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 4096,
+        "reason": ""
+      }
+    ]
+  },
+  "benchmarks": []
+}

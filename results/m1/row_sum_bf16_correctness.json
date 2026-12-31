@@ -1,0 +1,230 @@
+{
+  "contract_version": "0.2",
+  "kernel_file": "kernels/m1/row_sum.x",
+  "ref_file": "kernels/m1/row_sum_ref.py",
+  "kernel_name": "row_sum",
+  "kernel_kind": "reduction",
+  "target_abi": "mlx_metal_kernel",
+  "thermal_gating_disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+  "compile_diagnostics": {
+    "contract_version": "0.1",
+    "ok": true,
+    "target": "mlx_metal_kernel",
+    "diagnostics": []
+  },
+  "codegen_abi": {
+    "name": "row_sum",
+    "input_names": [
+      "x"
+    ],
+    "output_names": [
+      "out"
+    ],
+    "source": "const uint M = uint(x_shape[0]);\nconst uint N = uint(x_shape[1]);\nconst uint _outer_total = uint(M);\nconst uint _tg_idx = threadgroup_position_in_grid.x;\nif (_tg_idx >= _outer_total) { return; }\nconst uint _tid = thread_position_in_threadgroup.x;\nconst uint _tpg = threads_per_threadgroup.x;\nconst uint _simd_lane = thread_index_in_simdgroup;\nconst uint _simd_id = simdgroup_index_in_threadgroup;\nconst uint _num_simds = (_tpg + 31u) / 32u;\nthreadgroup float _tg_scratch[32];\nconst uint r = _tg_idx;\nfloat _red_0 = 0.0f;\n{\n    const uint _red_n = uint(N);\n    float _a0 = 0.0f, _a1 = 0.0f, _a2 = 0.0f, _a3 = 0.0f;\n    uint _c = _tid;\n    const uint _stride4 = _tpg * 4u;\n    for (; _c + _tpg * 3u < _red_n; _c += _stride4) {\n        {\n            const uint c = _c;\n            const float _v = static_cast<float>(x[((uint(r)) * N + uint(c))]);\n            _a0 += _v;\n        }\n        {\n            const uint c = (_c + _tpg * 1u);\n            const float _v = static_cast<float>(x[((uint(r)) * N + uint(c))]);\n            _a1 += _v;\n        }\n        {\n            const uint c = (_c + _tpg * 2u);\n            const float _v = static_cast<float>(x[((uint(r)) * N + uint(c))]);\n            _a2 += _v;\n        }\n        {\n            const uint c = (_c + _tpg * 3u);\n            const float _v = static_cast<float>(x[((uint(r)) * N + uint(c))]);\n            _a3 += _v;\n        }\n    }\n    _red_0 = (_a0 + _a1) + (_a2 + _a3);\n    for (; _c < _red_n; _c += _tpg) {\n        const uint c = _c;\n        const float _v = static_cast<float>(x[((uint(r)) * N + uint(c))]);\n        _red_0 += _v;\n    }\n}\n_red_0 = metal::simd_sum(_red_0);\nif (_num_simds > 1u) {\n    if (_simd_lane == 0u) {\n        _tg_scratch[_simd_id] = static_cast<float>(_red_0);\n    }\n    threadgroup_barrier(metal::mem_flags::mem_threadgroup);\n    if (_simd_id == 0u) {\n        float _sval = (_simd_lane < _num_simds) ? static_cast<float>(_tg_scratch[_simd_lane]) : 0.0f;\n        _sval = metal::simd_sum(_sval);\n        if (_simd_lane == 0u) {\n            _tg_scratch[0] = static_cast<float>(_sval);\n        }\n    }\n    threadgroup_barrier(metal::mem_flags::mem_threadgroup);\n    _red_0 = static_cast<float>(_tg_scratch[0]);\n}\nconst auto total = _red_0;\nif (_tid == 0u) {\n    out[r] = static_cast<T>(total);\n}\n",
+    "header": "",
+    "template": [
+      [
+        "T",
+        "mx.float32"
+      ]
+    ],
+    "grid": [
+      "M * 256",
+      1,
+      1
+    ],
+    "threadgroup": [
+      256,
+      1,
+      1
+    ],
+    "output_shapes": [
+      [
+        "M"
+      ]
+    ],
+    "output_dtypes": [
+      "mx.float32"
+    ],
+    "ensure_row_contiguous": true
+  },
+  "correctness": {
+    "passed": true,
+    "total_checks": 10,
+    "passed_checks": 10,
+    "failed_checks": 0,
+    "checks": [
+      {
+        "dtype": "bf16",
+        "shape": [
+          1,
+          1
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 1,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          1,
+          7
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 1,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          3,
+          15
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 3,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          1,
+          13
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 1,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          7,
+          31
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 7,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          5,
+          33
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 5,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          17,
+          257
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02003902442735175,
+        "scaled_atol_applied": true,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 17,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          63,
+          129
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.02,
+        "scaled_atol_applied": false,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 63,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          512,
+          4096
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.08,
+        "scaled_atol_applied": true,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 512,
+        "reason": ""
+      },
+      {
+        "dtype": "bf16",
+        "shape": [
+          1024,
+          4096
+        ],
+        "output_index": 0,
+        "passed": true,
+        "rtol": 0.02,
+        "atol": 0.08,
+        "scaled_atol_applied": true,
+        "max_abs_err": 0.0,
+        "max_rel_err": 0.0,
+        "num_mismatches": 0,
+        "total_elements": 1024,
+        "reason": ""
+      }
+    ]
+  },
+  "benchmarks": []
+}

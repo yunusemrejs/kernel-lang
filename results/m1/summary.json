@@ -1,0 +1,165 @@
+{
+  "contract_version": "0.2",
+  "target_abi": "mlx_metal_kernel",
+  "thermal_gating_disclosure": "Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+  "correctness_summary": {
+    "vec_add": {
+      "dtypes": [
+        "fp32",
+        "fp16",
+        "bf16"
+      ],
+      "shapes_per_dtype": 10,
+      "passed": 30,
+      "total": 30
+    },
+    "row_sum": {
+      "dtypes": [
+        "fp32",
+        "fp16",
+        "bf16"
+      ],
+      "shapes_per_dtype": 10,
+      "passed": 30,
+      "total": 30
+    }
+  },
+  "benchmarks": [
+    {
+      "kernel": "vec_add",
+      "task_id": "T01",
+      "category": "elementwise",
+      "dtype": "fp32",
+      "shape": [
+        16777216
+      ],
+      "valid_trials": 25,
+      "mlx_ref_med_ms": 1.036140625,
+      "kernel_lang_med_ms": 0.9783904999999999,
+      "paired_diff_pct": -5.599545911058166,
+      "ci_95_pct_low": -11.486079512736355,
+      "ci_95_pct_high": 0.2869876906200228,
+      "mlx_ref_gb_s": 194.3043126988675,
+      "kernel_lang_gb_s": 205.77324902480146,
+      "mlx_ref_bfu_pct": 97.15215634943375,
+      "kernel_lang_bfu_pct": 102.88662451240074,
+      "max_thermal_state": "nominal",
+      "swap_delta_mb": 0.0,
+      "discarded_swap_runs": 0,
+      "swap_growth_flagged": false,
+      "report_json": "results/m1/vec_add_fp32.json",
+      "report_md": "results/m1/vec_add_fp32.md"
+    },
+    {
+      "kernel": "vec_add",
+      "task_id": "T01",
+      "category": "elementwise",
+      "dtype": "fp16",
+      "shape": [
+        16777216
+      ],
+      "valid_trials": 25,
+      "mlx_ref_med_ms": 0.6523924166666666,
+      "kernel_lang_med_ms": 0.59934725,
+      "paired_diff_pct": -9.933288873044075,
+      "ci_95_pct_low": -16.307154245387373,
+      "ci_95_pct_high": -3.5594235007007766,
+      "mlx_ref_gb_s": 154.29869113796414,
+      "kernel_lang_gb_s": 167.95488091419455,
+      "mlx_ref_bfu_pct": 77.14934556898207,
+      "kernel_lang_bfu_pct": 83.97744045709727,
+      "max_thermal_state": "nominal",
+      "swap_delta_mb": 0.0,
+      "discarded_swap_runs": 0,
+      "swap_growth_flagged": false,
+      "report_json": "results/m1/vec_add_fp16.json",
+      "report_md": "results/m1/vec_add_fp16.md"
+    },
+    {
+      "kernel": "row_sum",
+      "task_id": "T04",
+      "category": "reduction",
+      "dtype": "fp32",
+      "shape": [
+        4096,
+        4096
+      ],
+      "valid_trials": 25,
+      "mlx_ref_med_ms": 0.4394236,
+      "kernel_lang_med_ms": 0.4098527666666667,
+      "paired_diff_pct": -7.843824197577614,
+      "ci_95_pct_low": -11.245928155756884,
+      "ci_95_pct_high": -4.441720239398345,
+      "mlx_ref_gb_s": 152.7574941354993,
+      "kernel_lang_gb_s": 163.77893101937497,
+      "mlx_ref_bfu_pct": 76.37874706774964,
+      "kernel_lang_bfu_pct": 81.88946550968748,
+      "max_thermal_state": "nominal",
+      "swap_delta_mb": 0.0,
+      "discarded_swap_runs": 0,
+      "swap_growth_flagged": false,
+      "report_json": "results/m1/row_sum_fp32.json",
+      "report_md": "results/m1/row_sum_fp32.md"
+    },
+    {
+      "kernel": "row_sum",
+      "task_id": "T04",
+      "category": "reduction",
+      "dtype": "fp16",
+      "shape": [
+        4096,
+        4096
+      ],
+      "valid_trials": 25,
+      "mlx_ref_med_ms": 0.9960389000000001,
+      "kernel_lang_med_ms": 0.1955111,
+      "paired_diff_pct": -85.05453123701626,
+      "ci_95_pct_low": -93.16262181547299,
+      "ci_95_pct_high": -76.94644065855955,
+      "mlx_ref_gb_s": 33.69609761225188,
+      "kernel_lang_gb_s": 171.6660793172357,
+      "mlx_ref_bfu_pct": 16.84804880612594,
+      "kernel_lang_bfu_pct": 85.83303965861785,
+      "max_thermal_state": "nominal",
+      "swap_delta_mb": 0.0,
+      "discarded_swap_runs": 0,
+      "swap_growth_flagged": false,
+      "report_json": "results/m1/row_sum_fp16.json",
+      "report_md": "results/m1/row_sum_fp16.md"
+    }
+  ],
+  "doc_parity": {
+    "passed": true,
+    "thresholds": {
+      "max_word_count_delta_pct": 5.0,
+      "max_token_count_delta_pct": 5.0
+    },
+    "arms": {
+      "kernel_lang": {
+        "path": "eval/docs/kernel_lang_spec.md",
+        "words": 1055,
+        "regex_tokens": 2429,
+        "bpe_tokens": 2437,
+        "chars": 7497
+      },
+      "mlx_metal_kernel_raw_msl": {
+        "path": "eval/docs/mlx_metal_kernel_guide.md",
+        "words": 1071,
+        "regex_tokens": 2375,
+        "bpe_tokens": 2413,
+        "chars": 7509
+      }
+    },
+    "deltas": {
+      "word_count_delta_pct": 1.4939,
+      "regex_token_count_delta_pct": 2.2231,
+      "bpe_token_count_delta_pct": 0.9848,
+      "bpe_tokenizer": "models/qwen3.5-9b-mlx-4bit/tokenizer.json"
+    },
+    "checks": {
+      "word_count_within_5pct": true,
+      "regex_token_count_within_5pct": true,
+      "bpe_token_count_within_5pct": true
+    }
+  }
+}

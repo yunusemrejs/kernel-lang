@@ -50,14 +50,39 @@ All stats use paired ABBA interleaving, analytic Student-$t$ 95% CIs (`student_t
 
 ---
 
+## M1 Compiler, CLI & Checkpoints (`lang/`, `kernels/m1/`, `results/m1/`)
+
+M1 implements the `.x` kernel language core (lexer, parser, semantic checker, Contract `v0.2` IR, structured JSON diagnostics with spans and fix hints), body-only MSL codegen targeting the frozen `mlx_metal_kernel` ABI (`mx.fast.metal_kernel`), and the `run` CLI.
+
+### Running M1
+
+```bash
+# Compile a kernel and inspect body-only MSL or JSON diagnostics
+.venv/bin/python -m lang compile kernels/m1/vec_add.x --emit-msl
+.venv/bin/python -m lang compile kernels/m1/row_sum.x --json --emit-ir
+
+# Compile, check correctness across Contract v0.2 shapes (1, 7, 15, 31, 33, ...) and dtypes, and run ABBA benchmarks
+.venv/bin/python -m lang run kernels/m1/vec_add.x --ref kernels/m1/vec_add_ref.py --dtype fp32 --dtype fp16
+.venv/bin/python -m lang run kernels/m1/row_sum.x --ref kernels/m1/row_sum_ref.py --dtype fp32 --dtype fp16
+
+# Verify equal-length eval documentation parity (+-5% word count and token count)
+.venv/bin/python eval/verify_doc_parity.py --json-out results/m1/doc_parity.json --md-out results/m1/doc_parity.md
+```
+
+- **M1 Benchmark & Correctness Summary:** [`results/m1/summary.md`](./results/m1/summary.md) (`vec_add` T01 & `row_sum` T04 both `30/30` PASS across `fp32`, `fp16`, `bf16`; ABBA 25-trial Student-$t$ 95% CIs; `0.00 MB` swap growth; `ProcessInfo.thermalState = nominal`).
+- **Eval Prep (no eval executed):** `eval/preregistration.json` pins `protocol.authoring_model.primary_model = "claude-sonnet-4-20250514"`; equal-length arm docs [`eval/docs/kernel_lang_spec.md`](./eval/docs/kernel_lang_spec.md) and [`eval/docs/mlx_metal_kernel_guide.md`](./eval/docs/mlx_metal_kernel_guide.md) pass `±5%` word/token parity ([`results/m1/doc_parity.md`](./results/m1/doc_parity.md)).
+- **Odd-Shape Terminal Capture:** [`results/m1/run_odd_shape.gif`](./results/m1/run_odd_shape.gif) & [`results/m1/run_odd_shape_transcript.txt`](./results/m1/run_odd_shape_transcript.txt).
+
+---
+
 ## Repository Layout & Running Tests
 
-- `lang/contract/` — Versioned contracts (`v0.1.json`, `v0.2.json`)
-- `eval/` — Day-1 pre-registered 20-task benchmark (`b6d58d4`)
+- `lang/` — Compiler core (`lexer`, `parser`, `ast`, `ir`, `diagnostics`, `codegen_msl`, `cli`) and versioned contracts (`lang/contract/v0.1.json`, `v0.2.json`)
+- `eval/` — Day-1 pre-registered 20-task benchmark (authoring model pinned to `claude-sonnet-4-20250514`), equal-length arm docs (`eval/docs/`), and `verify_doc_parity.py`
 - `harness/` — ABBA benchmark runner, Swift `ProcessInfo.thermalState` probe, memory/swap gating, exact Student-$t$ stats, Markdown/JSON reporter, and unit tests
-- `kernels/` — Native MLX Metal baselines (`silu_mul`, `gelu`, `row_sum`, `row_max`, `softmax_last_axis`, `gemm`) and correctness suite
+- `kernels/` — Native MLX Metal baselines (`kernels/baselines.py`) and M1 `.x` kernels + references (`kernels/m1/`)
 - `model/` — `Qwen3.5-9B` download & sequential `llama.cpp` / `mlx-lm` / per-op profiling scripts
-- `results/m0/` — Raw JSON and Markdown checkpoint & target profiling reports
+- `results/m0/`, `results/m1/` — Raw JSON, Markdown reports, doc parity output, and terminal captures
 
 ```bash
 .venv/bin/pytest -v

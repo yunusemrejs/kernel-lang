@@ -1,0 +1,30 @@
+$ .venv/bin/python -m lang run kernels/m1/vec_add.x --ref kernels/m1/vec_add_ref.py --shape 1 --shape 7 --shape 15 --shape 31 --shape 33 --skip-bench
+kernel-lang run: vec_add (elementwise -> mlx_metal_kernel)
+Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).
+Correctness: PASS (15/15 shape/dtype checks)
+  [OK  ] dtype=fp32 shape=[1]            max_abs=0.000e+00 (atol=1.00e-05, rtol=1.0e-05)
+  [OK  ] dtype=fp32 shape=[7]            max_abs=0.000e+00 (atol=1.00e-05, rtol=1.0e-05)
+  [OK  ] dtype=fp32 shape=[15]           max_abs=0.000e+00 (atol=1.00e-05, rtol=1.0e-05)
+  [OK  ] dtype=fp32 shape=[31]           max_abs=0.000e+00 (atol=1.00e-05, rtol=1.0e-05)
+  [OK  ] dtype=fp32 shape=[33]           max_abs=0.000e+00 (atol=1.00e-05, rtol=1.0e-05)
+  [OK  ] dtype=fp16 shape=[1]            max_abs=0.000e+00 (atol=1.00e-02, rtol=1.0e-02)
+  [OK  ] dtype=fp16 shape=[7]            max_abs=0.000e+00 (atol=1.00e-02, rtol=1.0e-02)
+  [OK  ] dtype=fp16 shape=[15]           max_abs=0.000e+00 (atol=1.00e-02, rtol=1.0e-02)
+  [OK  ] dtype=fp16 shape=[31]           max_abs=0.000e+00 (atol=1.00e-02, rtol=1.0e-02)
+  [OK  ] dtype=fp16 shape=[33]           max_abs=0.000e+00 (atol=1.00e-02, rtol=1.0e-02)
+  [OK  ] dtype=bf16 shape=[1]            max_abs=0.000e+00 (atol=2.00e-02, rtol=2.0e-02)
+  [OK  ] dtype=bf16 shape=[7]            max_abs=0.000e+00 (atol=2.00e-02, rtol=2.0e-02)
+  [OK  ] dtype=bf16 shape=[15]           max_abs=0.000e+00 (atol=2.00e-02, rtol=2.0e-02)
+  [OK  ] dtype=bf16 shape=[31]           max_abs=0.000e+00 (atol=2.00e-02, rtol=2.0e-02)
+  [OK  ] dtype=bf16 shape=[33]           max_abs=0.000e+00 (atol=2.00e-02, rtol=2.0e-02)
+
+$ .venv/bin/python -m lang run kernels/m1/row_sum.x --ref kernels/m1/row_sum_ref.py --shape 7,31 --shape 5,33 --skip-bench
+kernel-lang run: row_sum (reduction -> mlx_metal_kernel)
+Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).
+Correctness: PASS (6/6 shape/dtype checks)
+  [OK  ] dtype=fp32 shape=[7, 31]        max_abs=2.384e-07 (atol=1.00e-05, rtol=1.0e-05)
+  [OK  ] dtype=fp32 shape=[5, 33]        max_abs=5.960e-08 (atol=1.00e-05, rtol=1.0e-05)
+  [OK  ] dtype=fp16 shape=[7, 31]        max_abs=0.000e+00 (atol=1.00e-02, rtol=1.0e-02)
+  [OK  ] dtype=fp16 shape=[5, 33]        max_abs=0.000e+00 (atol=1.00e-02, rtol=1.0e-02)
+  [OK  ] dtype=bf16 shape=[7, 31]        max_abs=0.000e+00 (atol=2.00e-02, rtol=2.0e-02)
+  [OK  ] dtype=bf16 shape=[5, 33]        max_abs=0.000e+00 (atol=2.00e-02, rtol=2.0e-02)
