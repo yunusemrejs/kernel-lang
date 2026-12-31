@@ -10,6 +10,21 @@ from harness.contract import (
     CONTRACT_VERSION,
     load_and_validate_contract,
     validate_benchmark_result,
+    validate_memory_report,
+)
+from harness.memory import (
+    MEMORY_METHOD,
+    MEMORY_PRESSURE_LEVELS,
+    MEMORY_PRESSURE_SOURCES,
+    MemorySnapshot,
+    classify_memory_pressure,
+    parse_heavy_processes_output,
+    parse_memory_pressure_output,
+    parse_swapusage_output,
+    parse_vm_stat_free_pct,
+    probe_memory,
+    snapshot_heavy_processes,
+    swap_grew,
 )
 from harness.report import render_markdown, write_report
 from harness.stats import (
@@ -29,9 +44,14 @@ from harness.thermal import (
 
 __all__ = [
     "CONTRACT_VERSION",
+    "MEMORY_METHOD",
+    "MEMORY_PRESSURE_LEVELS",
+    "MEMORY_PRESSURE_SOURCES",
+    "MemorySnapshot",
     "THERMAL_DISCLOSURE",
     "THERMAL_ORDER",
     "ThermalReading",
+    "classify_memory_pressure",
     "collect_versions",
     "compute_paired_stats",
     "fmt_trunc",
@@ -40,11 +60,19 @@ __all__ = [
     "load_and_validate_contract",
     "load_machine_info",
     "max_thermal_state",
+    "parse_heavy_processes_output",
+    "parse_memory_pressure_output",
+    "parse_swapusage_output",
+    "parse_vm_stat_free_pct",
+    "probe_memory",
     "probe_thermal",
     "render_markdown",
     "run_abba_benchmark",
+    "snapshot_heavy_processes",
     "student_t_crit_95",
     "summarize_series",
+    "swap_grew",
     "validate_benchmark_result",
+    "validate_memory_report",
     "write_report",
 ]

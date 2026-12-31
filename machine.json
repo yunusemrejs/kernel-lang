@@ -22,7 +22,9 @@
   },
   "disk": {
     "total_gib": 460,
-    "free_gib_at_setup": 23
+    "free_gib_at_setup": 23,
+    "free_gib_before_model_downloads": 79,
+    "free_gib_current": 75
   },
   "thermal_gating": {
     "method": "ProcessInfo.thermalState",

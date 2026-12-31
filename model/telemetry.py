@@ -1,0 +1,203 @@
+"""Shared system telemetry, roofline math, and import-hygiene utilities for model profiling."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+M1_PRO_SPECS: dict[str, Any] = {
+    "device": "Apple M1 Pro",
+    "b_peak_gbs": 200.0,
+    "f_peak_tflops_fp16": 5.3,
+    "unified_memory_gb": 16.0,
+}
+
+
+def ensure_clean_site_packages_import(repo_root: Path = REPO_ROOT) -> dict[str, str]:
+    """Ensure site-packages takes precedence over repo root so local `kernels/` never shadows HF `kernels`.
+
+    Preserves `model` package importability by keeping repo_root at the end of `sys.path`.
+    """
+    resolved_root = repo_root.resolve()
+    kept: list[str] = []
+    deferred: list[str] = []
+    for entry in sys.path:
+        try:
+            p = Path(entry if entry else os.getcwd()).resolve()
+        except OSError:
+            kept.append(entry)
+            continue
+        if p == resolved_root:
+            deferred.append(str(resolved_root))
+        else:
+            kept.append(entry)
+    # Deduplicate deferred while appending after site-packages
+    if str(resolved_root) not in kept:
+        kept.append(str(resolved_root))
+    sys.path[:] = kept
+
+    # If repo-local `kernels` was already loaded into sys.modules, evict it so HF `kernels` loads cleanly.
+    existing = sys.modules.get("kernels")
+    if existing is not None:
+        origin = getattr(existing, "__file__", "") or ""
+        if origin and Path(origin).resolve().is_relative_to(resolved_root):
+            for mod_name in [k for k in list(sys.modules) if k == "kernels" or k.startswith("kernels.")]:
+                del sys.modules[mod_name]
+
+    info: dict[str, str] = {"repo_root_position": "tail"}
+    try:
+        import kernels as hf_kernels  # type: ignore[import-not-found]
+        info["kernels_resolved"] = str(getattr(hf_kernels, "__file__", "unknown"))
+    except Exception as exc:  # pragma: no cover - defensive telemetry
+        info["kernels_resolved"] = f"import_error:{exc!r}"
+    return info
+
+
+def _run_cmd(cmd: list[str], cwd: Path | None = None, timeout: int = 15) -> tuple[int, str, str]:
+    proc = subprocess.run(
+        cmd,
+        cwd=str(cwd) if cwd else None,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+    return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+
+
+def parse_memory_pressure(stdout: str) -> dict[str, Any]:
+    out: dict[str, Any] = {"raw": stdout}
+    m = re.search(r"free percentage:\s*(\d+)%", stdout)
+    if m:
+        out["free_pct"] = int(m.group(1))
+    m_tot = re.search(r"The system has\s+(\d+)\s+\((\d+)\s+pages", stdout)
+    if m_tot:
+        out["total_bytes"] = int(m_tot.group(1))
+        out["total_pages"] = int(m_tot.group(2))
+    return out
+
+
+def parse_swapusage(stdout: str) -> dict[str, Any]:
+    out: dict[str, Any] = {"raw": stdout}
+    for key in ("total", "used", "free"):
+        m = re.search(rf"{key}\s*=\s*([0-9.]+)([MGK])", stdout)
+        if m:
+            val = float(m.group(1))
+            unit = m.group(2)
+            mb = val * 1024.0 if unit == "G" else (val / 1024.0 if unit == "K" else val)
+            out[f"{key}_mb"] = round(mb, 2)
+    return out
+
+
+def parse_df_home(stdout: str) -> dict[str, Any]:
+    out: dict[str, Any] = {"raw": stdout}
+    lines = [ln for ln in stdout.splitlines() if ln.strip()]
+    if len(lines) >= 2:
+        parts = lines[1].split()
+        if len(parts) >= 5:
+            out["filesystem"] = parts[0]
+            out["size"] = parts[1]
+            out["used"] = parts[2]
+            out["avail"] = parts[3]
+            out["capacity"] = parts[4]
+            m = re.match(r"^([0-9.]+)([GTMK])i?$", parts[3])
+            if m:
+                val = float(m.group(1))
+                unit = m.group(2)
+                mult = {"T": 1024.0, "G": 1.0, "M": 1.0 / 1024.0, "K": 1.0 / (1024.0**2)}[unit]
+                out["avail_gib"] = round(val * mult, 2)
+    return out
+
+
+def parse_top_processes(stdout: str) -> list[dict[str, Any]]:
+    procs: list[dict[str, Any]] = []
+    for ln in stdout.splitlines()[1:]:
+        parts = ln.strip().split(None, 2)
+        if len(parts) == 3:
+            try:
+                pid = int(parts[0])
+                rss_kb = int(parts[1])
+                comm = parts[2]
+                procs.append({"pid": pid, "rss_kb": rss_kb, "rss_mb": round(rss_kb / 1024.0, 1), "comm": comm})
+            except ValueError:
+                continue
+    return procs
+
+
+def capture_system_telemetry(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
+    """Capture thermal state, memory pressure, swap usage, disk free, and top 10 RSS processes."""
+    thermal_bin = repo_root / "harness" / "bin" / "thermal_probe"
+    rc_t, out_t, err_t = _run_cmd([str(thermal_bin)], cwd=repo_root)
+    if rc_t == 0 and out_t:
+        try:
+            thermal = json.loads(out_t)
+        except json.JSONDecodeError:
+            thermal = {"raw": out_t, "parse_error": True}
+    else:
+        thermal = {"error": err_t or f"rc={rc_t}"}
+
+    _, out_mp, _ = _run_cmd(["memory_pressure", "-Q"])
+    _, out_sw, _ = _run_cmd(["sysctl", "vm.swapusage"])
+    _, out_ps, _ = _run_cmd(["ps", "-amcwwwxo", "pid,rss,comm"])
+    ps_top = "\n".join(out_ps.splitlines()[:10])
+    _, out_df, _ = _run_cmd(["/bin/df", "-h", str(Path.home())])
+
+    return {
+        "timestamp_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "thermal": thermal,
+        "gpu_freq_gating": "unavailable_no_sudo",
+        "gpu_freq_gating_note": "GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).",
+        "memory_pressure": parse_memory_pressure(out_mp),
+        "swapusage": parse_swapusage(out_sw),
+        "disk_home": parse_df_home(out_df),
+        "top_processes_rss": parse_top_processes(ps_top),
+        "top_processes_raw": ps_top,
+    }
+
+
+def compute_roofline(
+    m_min_bytes: float,
+    f_min_flops: float,
+    time_s: float,
+    b_peak_gbs: float = M1_PRO_SPECS["b_peak_gbs"],
+    f_peak_tflops: float = M1_PRO_SPECS["f_peak_tflops_fp16"],
+) -> dict[str, Any]:
+    """Compute achieved bandwidth, TFLOP/s, BFU (%), MFU (%), and hardware bottleneck regime."""
+    if time_s <= 0.0:
+        return {
+            "m_min_bytes": m_min_bytes,
+            "f_min_flops": f_min_flops,
+            "achieved_gbs": 0.0,
+            "achieved_tflops": 0.0,
+            "bfu_pct": 0.0,
+            "mfu_pct": 0.0,
+            "arithmetic_intensity": 0.0,
+            "ridge_point_flops_per_byte": round((f_peak_tflops * 1e12) / (b_peak_gbs * 1e9), 2),
+            "bound": "unknown",
+        }
+    achieved_gbs = (m_min_bytes / time_s) / 1e9
+    achieved_tflops = (f_min_flops / time_s) / 1e12
+    bfu_pct = (achieved_gbs / b_peak_gbs) * 100.0
+    mfu_pct = (achieved_tflops / f_peak_tflops) * 100.0
+    ai = f_min_flops / m_min_bytes if m_min_bytes > 0 else 0.0
+    ridge = (f_peak_tflops * 1e12) / (b_peak_gbs * 1e9)
+    bound = "compute" if ai >= ridge else "memory"
+    return {
+        "m_min_bytes": round(m_min_bytes, 1),
+        "f_min_flops": round(f_min_flops, 1),
+        "achieved_gbs": round(achieved_gbs, 2),
+        "achieved_tflops": round(achieved_tflops, 4),
+        "bfu_pct": round(bfu_pct, 2),
+        "mfu_pct": round(mfu_pct, 2),
+        "arithmetic_intensity": round(ai, 2),
+        "ridge_point_flops_per_byte": round(ridge, 2),
+        "bound": bound,
+    }

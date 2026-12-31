@@ -7,6 +7,11 @@ import math
 from pathlib import Path
 from typing import Any
 
+from harness.memory import (
+    MEMORY_METHOD,
+    MEMORY_PRESSURE_LEVELS,
+    classify_memory_pressure,
+)
 from harness.thermal import THERMAL_ORDER
 
 CONTRACT_VERSION = "0.1"
@@ -116,6 +121,107 @@ def _validate_stat_summary(stat: Any, ctx: str) -> None:
             f"{ctx}.ci_95_low ({stat['ci_95_low']}) must be <= ci_95_high ({stat['ci_95_high']})"
         )
     _require_nonempty_str(stat, "ci_method", ctx)
+
+
+def _validate_opt_pressure_pct(val: Any, ctx: str) -> None:
+    if val is None:
+        return
+    if not _is_finite_number(val) or float(val) < 0.0 or float(val) > 100.0:
+        raise ValueError(f"{ctx} must be None or a finite number in [0, 100], got {val!r}")
+
+
+def validate_memory_report(memory_report: dict[str, Any]) -> None:
+    """Strictly validate a benchmark memory_report dictionary."""
+    ctx = "memory_report"
+    if not isinstance(memory_report, dict):
+        raise ValueError(f"benchmark_result.memory_report must be a dict, got {type(memory_report).__name__}")
+
+    _require_keys(
+        memory_report,
+        (
+            "method", "memory_pressure_free_pct_before", "memory_pressure_free_pct_after",
+            "memory_pressure_level_before", "memory_pressure_level_after",
+            "swap_total_mb_before", "swap_used_mb_before", "swap_free_mb_before",
+            "swap_total_mb_after", "swap_used_mb_after", "swap_free_mb_after",
+            "swap_delta_mb", "discarded_swap_runs", "heavy_processes",
+        ),
+        ctx,
+    )
+
+    if memory_report["method"] != MEMORY_METHOD:
+        raise ValueError(f"{ctx}.method must be {MEMORY_METHOD!r}, got {memory_report['method']!r}")
+
+    for suffix in ("before", "after"):
+        pct_key, lvl_key = f"memory_pressure_free_pct_{suffix}", f"memory_pressure_level_{suffix}"
+        pct_val, lvl_val = memory_report[pct_key], memory_report[lvl_key]
+        _validate_opt_pressure_pct(pct_val, f"{ctx}.{pct_key}")
+        if not isinstance(lvl_val, str) or lvl_val not in MEMORY_PRESSURE_LEVELS:
+            raise ValueError(f"{ctx}.{lvl_key} invalid: {lvl_val!r}")
+        expected_lvl = classify_memory_pressure(pct_val)
+        if lvl_val != expected_lvl:
+            raise ValueError(f"{ctx}.{lvl_key}={lvl_val!r} inconsistent with {pct_key}={pct_val!r}")
+
+    for key in (
+        "swap_total_mb_before", "swap_used_mb_before", "swap_free_mb_before",
+        "swap_total_mb_after", "swap_used_mb_after", "swap_free_mb_after",
+    ):
+        if not _is_finite_number(memory_report[key]) or float(memory_report[key]) < 0.0:
+            raise ValueError(f"{ctx}.{key} must be a finite number >= 0, got {memory_report[key]!r}")
+
+    if not _is_finite_number(memory_report["swap_delta_mb"]):
+        raise ValueError(f"{ctx}.swap_delta_mb must be a finite number, got {memory_report['swap_delta_mb']!r}")
+    expected_delta = float(memory_report["swap_used_mb_after"]) - float(memory_report["swap_used_mb_before"])
+    if not math.isclose(float(memory_report["swap_delta_mb"]), expected_delta, rel_tol=1e-6, abs_tol=1e-6):
+        raise ValueError(f"{ctx}.swap_delta_mb ({memory_report['swap_delta_mb']}) != {expected_delta}")
+
+    discarded = memory_report["discarded_swap_runs"]
+    if not isinstance(discarded, list):
+        raise ValueError(f"{ctx}.discarded_swap_runs must be a list")
+    for idx, item in enumerate(discarded):
+        item_ctx = f"{ctx}.discarded_swap_runs[{idx}]"
+        if not isinstance(item, dict):
+            raise ValueError(f"{item_ctx} must be a dict")
+        _require_keys(
+            item,
+            (
+                "trial_index", "arm", "swap_used_mb_before", "swap_used_mb_after",
+                "swap_delta_mb", "memory_pressure_free_pct_before",
+                "memory_pressure_free_pct_after", "timestamp_utc", "reason",
+            ),
+            item_ctx,
+        )
+        if not _is_int(item["trial_index"]) or item["trial_index"] < 0:
+            raise ValueError(f"{item_ctx}.trial_index must be an int >= 0, got {item['trial_index']!r}")
+        if item["arm"] not in _ALLOWED_DISCARD_ARMS:
+            raise ValueError(f"{item_ctx}.arm invalid: {item['arm']!r}")
+        for key in ("swap_used_mb_before", "swap_used_mb_after"):
+            if not _is_finite_number(item[key]) or float(item[key]) < 0.0:
+                raise ValueError(f"{item_ctx}.{key} must be a finite number >= 0, got {item[key]!r}")
+        swap_before, swap_after = float(item["swap_used_mb_before"]), float(item["swap_used_mb_after"])
+        if not (swap_after > swap_before):
+            raise ValueError(f"{item_ctx}.swap_used_mb_after ({swap_after}) must be > before ({swap_before})")
+        if not _is_finite_number(item["swap_delta_mb"]) or float(item["swap_delta_mb"]) <= 0.0:
+            raise ValueError(f"{item_ctx}.swap_delta_mb must be > 0, got {item['swap_delta_mb']!r}")
+        if not math.isclose(float(item["swap_delta_mb"]), swap_after - swap_before, rel_tol=1e-6, abs_tol=1e-6):
+            raise ValueError(f"{item_ctx}.swap_delta_mb ({item['swap_delta_mb']}) != {swap_after - swap_before}")
+        _validate_opt_pressure_pct(item["memory_pressure_free_pct_before"], f"{item_ctx}.memory_pressure_free_pct_before")
+        _validate_opt_pressure_pct(item["memory_pressure_free_pct_after"], f"{item_ctx}.memory_pressure_free_pct_after")
+        _require_nonempty_str(item, "timestamp_utc", item_ctx)
+        _require_nonempty_str(item, "reason", item_ctx)
+
+    heavy = memory_report["heavy_processes"]
+    if not isinstance(heavy, list):
+        raise ValueError(f"{ctx}.heavy_processes must be a list")
+    for idx, proc in enumerate(heavy):
+        proc_ctx = f"{ctx}.heavy_processes[{idx}]"
+        if not isinstance(proc, dict):
+            raise ValueError(f"{proc_ctx} must be a dict")
+        _require_keys(proc, ("pid", "rss_mb", "comm"), proc_ctx)
+        if not _is_int(proc["pid"]) or proc["pid"] < 0:
+            raise ValueError(f"{proc_ctx}.pid must be an int >= 0, got {proc['pid']!r}")
+        if not _is_finite_number(proc["rss_mb"]) or float(proc["rss_mb"]) < 0.0:
+            raise ValueError(f"{proc_ctx}.rss_mb must be a finite number >= 0, got {proc['rss_mb']!r}")
+        _require_nonempty_str(proc, "comm", proc_ctx)
 
 
 def validate_benchmark_result(
@@ -332,3 +438,13 @@ def validate_benchmark_result(
     if "notes" in criteria and criteria["notes"] is not None:
         if not isinstance(criteria["notes"], str):
             raise ValueError("pass_criteria.notes must be a string")
+    if "discarded_swap_trials" in criteria and criteria["discarded_swap_trials"] is not None:
+        if not _is_int(criteria["discarded_swap_trials"]) or criteria["discarded_swap_trials"] < 0:
+            raise ValueError(
+                f"pass_criteria.discarded_swap_trials must be an integer >= 0, "
+                f"got {criteria['discarded_swap_trials']!r}"
+            )
+
+    # Optional memory_report (validated strictly whenever present)
+    if "memory_report" in result:
+        validate_memory_report(result["memory_report"])

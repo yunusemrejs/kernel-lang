@@ -11,6 +11,77 @@ from harness.stats import fmt_trunc
 from harness.thermal import THERMAL_DISCLOSURE
 
 
+def _fmt_opt_pct(value: float | None, decimals: int = 2) -> str:
+    if value is None:
+        return "unknown"
+    return f"{fmt_trunc(value, decimals)}%"
+
+
+def _render_memory_section(memory: dict[str, Any]) -> list[str]:
+    discarded_swap = memory["discarded_swap_runs"]
+    heavy_procs = memory["heavy_processes"]
+
+    section: list[str] = [
+        "",
+        "## Memory Pressure, Swap & Heavy Processes",
+        "",
+        f"- **Method:** `{memory['method']}`",
+        f"- **Memory Pressure Before:** `{_fmt_opt_pct(memory['memory_pressure_free_pct_before'], 2)}` "
+        f"(`{memory['memory_pressure_level_before']}`)",
+        f"- **Memory Pressure After:** `{_fmt_opt_pct(memory['memory_pressure_free_pct_after'], 2)}` "
+        f"(`{memory['memory_pressure_level_after']}`)",
+        f"- **Swap Usage Before:** used `{fmt_trunc(memory['swap_used_mb_before'], 2)}` MB / "
+        f"total `{fmt_trunc(memory['swap_total_mb_before'], 2)}` MB / "
+        f"free `{fmt_trunc(memory['swap_free_mb_before'], 2)}` MB",
+        f"- **Swap Usage After:** used `{fmt_trunc(memory['swap_used_mb_after'], 2)}` MB / "
+        f"total `{fmt_trunc(memory['swap_total_mb_after'], 2)}` MB / "
+        f"free `{fmt_trunc(memory['swap_free_mb_after'], 2)}` MB "
+        f"(delta `{fmt_trunc(memory['swap_delta_mb'], 4)}` MB)",
+        f"- **Discarded Swap Runs:** `{len(discarded_swap)}`",
+    ]
+
+    if discarded_swap:
+        section.extend(
+            [
+                "",
+                "### Discarded Swap Runs",
+                "",
+                "| Trial Index | Arm | Swap Before (MB) | Swap After (MB) | Delta (MB) | Mem Free % Before | Mem Free % After | Timestamp (UTC) |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for entry in discarded_swap:
+            section.append(
+                f"| `{entry['trial_index']}` | `{entry['arm']}` | "
+                f"`{fmt_trunc(entry['swap_used_mb_before'], 2)}` | "
+                f"`{fmt_trunc(entry['swap_used_mb_after'], 2)}` | "
+                f"`{fmt_trunc(entry['swap_delta_mb'], 4)}` | "
+                f"`{_fmt_opt_pct(entry['memory_pressure_free_pct_before'], 2)}` | "
+                f"`{_fmt_opt_pct(entry['memory_pressure_free_pct_after'], 2)}` | "
+                f"`{entry['timestamp_utc']}` |"
+            )
+
+    section.extend(
+        [
+            "",
+            "### Top Heavy Processes",
+            "",
+            "| PID | RSS (MB) | Process |",
+            "| --- | --- | --- |",
+        ]
+    )
+    if heavy_procs:
+        for proc in heavy_procs:
+            safe_comm = str(proc["comm"]).replace("|", "\\|")
+            section.append(
+                f"| `{proc['pid']}` | `{fmt_trunc(proc['rss_mb'], 2)}` | `{safe_comm}` |"
+            )
+    else:
+        section.append("| _None (0 processes recorded)_ | - | - |")
+
+    return section
+
+
 def _fmt_stat_row(label: str, stat: dict[str, Any]) -> str:
     median = fmt_trunc(stat["median"], 4)
     mean = fmt_trunc(stat["mean"], 4)
@@ -165,6 +236,9 @@ def render_markdown(result: dict[str, Any]) -> str:
             )
     else:
         lines.append("| _None (0 discarded throttled runs)_ | - | - | - | - | - | - |")
+
+    if "memory_report" in result:
+        lines.extend(_render_memory_section(result["memory_report"]))
 
     lines.append("")
     return "\n".join(lines)

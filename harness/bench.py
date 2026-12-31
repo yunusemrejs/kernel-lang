@@ -14,6 +14,13 @@ from harness.contract import (
     load_and_validate_contract,
     validate_benchmark_result,
 )
+from harness.memory import (
+    MEMORY_METHOD,
+    MemorySnapshot,
+    probe_memory,
+    snapshot_heavy_processes,
+    swap_grew,
+)
 from harness.stats import compute_paired_stats
 from harness.thermal import (
     THERMAL_DISCLOSURE,
@@ -166,12 +173,16 @@ def run_abba_benchmark(
     max_throttled_retries: int = 10,
     stop_after_first_discard: bool = False,
     probe_fn: Callable[[], ThermalReading] | None = None,
+    memory_probe_fn: Callable[[], MemorySnapshot] | None = None,
+    heavy_processes_fn: Callable[[], list[dict[str, Any]]] | None = None,
+    max_swap_retries: int = 10,
+    stop_after_first_swap_discard: bool = False,
     sleep_fn: Callable[[float], Any] | None = None,
     evaluator_fn: Callable[[dict[str, Any]], tuple[bool, dict[str, Any]]] | None = None,
     correctness_passed: bool = True,
     pass_notes: str = "",
 ) -> dict[str, Any]:
-    """Run an ABBA-interleaved, thermally gated benchmark and validate against contract v0.1."""
+    """Run an ABBA-interleaved, thermally and swap-gated benchmark and validate against contract v0.1."""
     contract = load_and_validate_contract()
 
     warmup_iters = _validate_positive_int("warmup_iters", warmup_iters)
@@ -188,11 +199,17 @@ def run_abba_benchmark(
         raise ValueError(
             f"max_throttled_retries must be an integer >= 0, got {max_throttled_retries!r}"
         )
+    if not isinstance(max_swap_retries, int) or isinstance(max_swap_retries, bool) or max_swap_retries < 0:
+        raise ValueError(
+            f"max_swap_retries must be an integer >= 0, got {max_swap_retries!r}"
+        )
 
     a_record = _validate_arm_meta("arm_a_meta", arm_a_meta)
     b_record = _validate_arm_meta("arm_b_meta", arm_b_meta)
 
     probe = probe_fn if probe_fn is not None else probe_thermal
+    memory_probe = memory_probe_fn if memory_probe_fn is not None else probe_memory
+    heavy_probe = heavy_processes_fn if heavy_processes_fn is not None else snapshot_heavy_processes
     sleeper = sleep_fn if sleep_fn is not None else time.sleep
 
     # Warmup phase
@@ -204,12 +221,17 @@ def run_abba_benchmark(
         if sync_fn is not None:
             sync_fn()
 
+    pre_run_memory = memory_probe()
+    heavy_processes = heavy_probe()
+
     arm_a_ms: list[float] = []
     arm_b_ms: list[float] = []
     abba_trials: list[dict[str, Any]] = []
     discarded_throttled_runs: list[dict[str, Any]] = []
+    discarded_swap_runs: list[dict[str, Any]] = []
     observed_states: list[str] = []
     retries_used = 0
+    swap_retries_used = 0
 
     while len(arm_a_ms) < trials:
         trial_idx = len(arm_a_ms)
@@ -235,6 +257,8 @@ def run_abba_benchmark(
                 break
             continue
 
+        mem_before = memory_probe()
+
         # Exact ABBA sequence
         t_a1 = _time_fn(arm_a_fn, inner_iters, sync_fn)
         t_b1 = _time_fn(arm_b_fn, inner_iters, sync_fn)
@@ -243,8 +267,12 @@ def run_abba_benchmark(
 
         after = probe()
         observed_states.append(after.thermal_state)
+        mem_after = memory_probe()
 
-        if is_throttled(after, max_allowed_thermal_state):
+        post_throttled = is_throttled(after, max_allowed_thermal_state)
+        did_swap_grow = swap_grew(mem_before, mem_after)
+
+        if post_throttled:
             discarded_throttled_runs.append(
                 {
                     "trial_index": trial_idx,
@@ -257,9 +285,33 @@ def run_abba_benchmark(
                 }
             )
             retries_used += 1
+
+        if did_swap_grow:
+            discarded_swap_runs.append(
+                {
+                    "trial_index": trial_idx,
+                    "arm": "abba_trial",
+                    "swap_used_mb_before": mem_before.swap_used_mb,
+                    "swap_used_mb_after": mem_after.swap_used_mb,
+                    "swap_delta_mb": mem_after.swap_used_mb - mem_before.swap_used_mb,
+                    "memory_pressure_free_pct_before": mem_before.memory_pressure_free_pct,
+                    "memory_pressure_free_pct_after": mem_after.memory_pressure_free_pct,
+                    "timestamp_utc": mem_after.timestamp_utc,
+                    "reason": "swap_growth_detected",
+                }
+            )
+            swap_retries_used += 1
+
+        if post_throttled or did_swap_grow:
             if cooldown_seconds > 0.0:
                 sleeper(float(cooldown_seconds))
-            if stop_after_first_discard or retries_used > max_throttled_retries:
+            stop_thermal = post_throttled and (
+                stop_after_first_discard or retries_used > max_throttled_retries
+            )
+            stop_swap = did_swap_grow and (
+                stop_after_first_swap_discard or swap_retries_used > max_swap_retries
+            )
+            if stop_thermal or stop_swap:
                 break
             continue
 
@@ -279,6 +331,8 @@ def run_abba_benchmark(
                 "diff_ms": b_ms - a_ms,
             }
         )
+
+    post_run_memory = memory_probe()
 
     a_record["raw_trial_ms"] = arm_a_ms
     b_record["raw_trial_ms"] = arm_b_ms
@@ -306,6 +360,22 @@ def run_abba_benchmark(
             "max_observed_state": max_observed,
             "discarded_throttled_runs": discarded_throttled_runs,
         },
+        "memory_report": {
+            "method": MEMORY_METHOD,
+            "memory_pressure_free_pct_before": pre_run_memory.memory_pressure_free_pct,
+            "memory_pressure_free_pct_after": post_run_memory.memory_pressure_free_pct,
+            "memory_pressure_level_before": pre_run_memory.memory_pressure_level,
+            "memory_pressure_level_after": post_run_memory.memory_pressure_level,
+            "swap_total_mb_before": pre_run_memory.swap_total_mb,
+            "swap_used_mb_before": pre_run_memory.swap_used_mb,
+            "swap_free_mb_before": pre_run_memory.swap_free_mb,
+            "swap_total_mb_after": post_run_memory.swap_total_mb,
+            "swap_used_mb_after": post_run_memory.swap_used_mb,
+            "swap_free_mb_after": post_run_memory.swap_free_mb,
+            "swap_delta_mb": post_run_memory.swap_used_mb - pre_run_memory.swap_used_mb,
+            "discarded_swap_runs": discarded_swap_runs,
+            "heavy_processes": heavy_processes,
+        },
         "config": {
             "warmup_iters": warmup_iters,
             "trials": trials,
@@ -314,6 +384,7 @@ def run_abba_benchmark(
             "max_allowed_thermal_state": max_allowed_thermal_state,
             "cooldown_seconds": float(cooldown_seconds),
             "max_throttled_retries": max_throttled_retries,
+            "max_swap_retries": max_swap_retries,
         },
         "arms": {
             "arm_a": a_record,
@@ -327,6 +398,7 @@ def run_abba_benchmark(
             "min_valid_trials": trials,
             "valid_trials": len(arm_a_ms),
             "discarded_trials": len(discarded_throttled_runs),
+            "discarded_swap_trials": len(discarded_swap_runs),
             "max_allowed_thermal_state": max_allowed_thermal_state,
             "notes": pass_notes,
         },
