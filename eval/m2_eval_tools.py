@@ -1,4 +1,4 @@
-"""CLI compile & run tools for M2 evaluation across both arms."""
+"""CLI compile & run tools for M2 & Post-M3 evaluation across both arms."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from eval.m2_tasks import (
     M1_PRO_DRAM_PEAK_GB_S,
-    M1_SUBSET_IDS,
+    POST_M3_SUBSET_IDS,
     bootstrap_paired_ci_95,
     capture_raw_mem_cmds,
     evaluate_task_perf_pass,
@@ -28,6 +28,7 @@ from eval.m2_tasks import (
     make_task_inputs,
     task_correctness_ref,
     task_m_min_bytes,
+    task_output_count,
     task_perf_baseline_label,
     task_perf_ref,
     task_reduction_k_for_tol,
@@ -41,14 +42,17 @@ from lang import compile_file
 from lang.codegen_msl import ALIAS_TO_IR_DTYPE
 
 
-def _to_single_array(val: Any) -> mx.array:
+def _to_array_tuple(val: Any, expected_count: int) -> tuple[mx.array, ...]:
     if isinstance(val, (tuple, list)):
-        if len(val) != 1:
-            raise ValueError(f"Expected single output tensor, got {len(val)} outputs")
-        val = val[0]
-    if not isinstance(val, mx.array):
-        raise TypeError(f"Expected mx.array output, got {type(val).__name__}")
-    return val
+        arrs = tuple(val)
+    else:
+        arrs = (val,)
+    if len(arrs) != expected_count:
+        raise ValueError(f"Expected {expected_count} output tensor(s), got {len(arrs)}")
+    for idx, a in enumerate(arrs):
+        if not isinstance(a, mx.array):
+            raise TypeError(f"Output[{idx}] expected mx.array, got {type(a).__name__}")
+    return arrs
 
 
 def _load_python_module(path: Path, mod_name: str) -> Any:
@@ -74,6 +78,8 @@ def _check_msl_uses_metal_kernel(source_text: str) -> tuple[bool, str]:
 def compile_kernel_lang(candidate_path: Path, task_id: str) -> tuple[int, dict[str, Any]]:
     task = load_prereg_tasks()[task_id]
     dtypes = task["dtypes"]
+    probe_shape = tuple(int(d) for d in task["shapes"]["test"][0])
+    n_out = task_output_count(task_id)
 
     per_dtype: list[dict[str, Any]] = []
     all_ok = True
@@ -97,16 +103,10 @@ def compile_kernel_lang(candidate_path: Path, task_id: str) -> tuple[int, dict[s
         ensure_metal_device()
         try:
             mlx_kernel = first_artifact.build_mlx_kernel()
-            in_bufs = [b for b in first_artifact.ir.buffers if b["access"] in ("read", "read_write")]
-            scalars = {s["name"]: 1e-6 for s in first_artifact.ir.scalars}
             for dt in dtypes:
-                mx_dt, _, _ = resolve_dtype(dt)
-                dummy_inputs = tuple(
-                    mx.ones(tuple(4 for _ in range(b["rank"])), dtype=mx_dt) for b in in_bufs
-                )
-                mx.eval(*dummy_inputs)
-                launch = first_artifact.resolve_launch(dummy_inputs, scalars=scalars)
-                outs = mlx_kernel(**launch)
+                inputs, scalars = make_task_inputs(task_id, probe_shape, dt, seed=0)
+                launch = first_artifact.resolve_launch(inputs, scalars=scalars)
+                outs = _to_array_tuple(mlx_kernel(**launch), n_out)
                 mx.eval(*outs)
                 metal_jit_checks.append({"dtype": dt, "ok": True, "error": None})
         except Exception as exc:
@@ -136,6 +136,7 @@ def compile_raw_msl(candidate_path: Path, task_id: str) -> tuple[int, dict[str, 
     task = load_prereg_tasks()[task_id]
     dtypes = task["dtypes"]
     probe_shape = tuple(int(d) for d in task["shapes"]["test"][0])
+    n_out = task_output_count(task_id)
 
     try:
         src = candidate_path.read_text(encoding="utf-8")
@@ -204,8 +205,8 @@ def compile_raw_msl(candidate_path: Path, task_id: str) -> tuple[int, dict[str, 
         try:
             inputs, scalars = make_task_inputs(task_id, probe_shape, dt, seed=0)
             out = run_fn(_counting_kernel, *inputs, **scalars) if scalars else run_fn(_counting_kernel, *inputs)
-            arr = _to_single_array(out)
-            mx.eval(arr)
+            arrs = _to_array_tuple(out, n_out)
+            mx.eval(*arrs)
             if call_count < 1:
                 all_ok = False
                 per_dtype.append({"dtype": dt, "ok": False, "error": "run_kernel did not invoke `kernel`."})
@@ -233,7 +234,7 @@ def _run_correctness_and_bench(
     arm: str,
     task_id: str,
     candidate_path: Path,
-    invoke_fn: Callable[[tuple[mx.array, ...], dict[str, Any]], mx.array],
+    invoke_fn: Callable[[tuple[mx.array, ...], dict[str, Any]], tuple[mx.array, ...]],
     verify_kernel_invoked: Callable[[], int] | None = None,
     skip_bench: bool = False,
     warmup_iters: int = 5,
@@ -247,6 +248,7 @@ def _run_correctness_and_bench(
     dtypes = list(task["dtypes"])
     test_shapes = [tuple(int(d) for d in s) for s in task["shapes"]["test"]]
     bench_shapes = [tuple(int(d) for d in s) for s in task["shapes"]["benchmark"]]
+    n_out = task_output_count(task_id)
     ensure_metal_device()
 
     checks: list[dict[str, Any]] = []
@@ -261,8 +263,8 @@ def _run_correctness_and_bench(
             inputs, scalars = make_task_inputs(task_id, shape, dt, seed=idx, all_negative=all_neg)
             before_calls = verify_kernel_invoked() if verify_kernel_invoked is not None else 0
             try:
-                actual = invoke_fn(inputs, scalars)
-                mx.eval(actual)
+                actual_outs = invoke_fn(inputs, scalars)
+                mx.eval(*actual_outs)
                 after_calls = verify_kernel_invoked() if verify_kernel_invoked is not None else 1
                 if verify_kernel_invoked is not None and after_calls <= before_calls:
                     raise RuntimeError("Candidate did not invoke the Metal kernel during run_kernel().")
@@ -280,17 +282,17 @@ def _run_correctness_and_bench(
                 )
                 continue
 
-            expected = task_correctness_ref(task_id, inputs, scalars)
-            mx.eval(expected)
-            exp_np = np.asarray(expected.astype(mx.float32), dtype=np.float32)
-            res = check_allclose(actual, exp_np, dt, contract, reduction_k=task_reduction_k_for_tol(task_id, shape))
-            if not res.passed:
-                all_correct = False
-            checks.append(
-                {
+            expected_outs = _to_array_tuple(task_correctness_ref(task_id, inputs, scalars), n_out)
+            mx.eval(*expected_outs)
+            for out_idx, (act, exp) in enumerate(zip(actual_outs, expected_outs)):
+                exp_np = np.asarray(exp.astype(mx.float32), dtype=np.float32)
+                res = check_allclose(act, exp_np, dt, contract, reduction_k=task_reduction_k_for_tol(task_id, shape))
+                if not res.passed:
+                    all_correct = False
+                entry: dict[str, Any] = {
                     "dtype": dt,
                     "shape": list(shape),
-                    "case": tag,
+                    "case": tag if n_out == 1 else f"{tag}_out{out_idx}",
                     "passed": res.passed,
                     "rtol": res.rtol,
                     "atol": res.atol,
@@ -301,7 +303,7 @@ def _run_correctness_and_bench(
                     "total_elements": res.total_elements,
                     "reason": res.reason,
                 }
-            )
+                checks.append(entry)
 
     correctness_report = {
         "passed": all_correct,
@@ -333,13 +335,13 @@ def _run_correctness_and_bench(
                 pending_b: list[mx.array] = []
 
                 def _run_ref() -> Any:
-                    out = task_perf_ref(task_id, inputs, scalars)
-                    pending_a.append(out)
+                    out = _to_array_tuple(task_perf_ref(task_id, inputs, scalars), n_out)
+                    pending_a.extend(out)
                     return out
 
                 def _run_cand() -> Any:
                     out = invoke_fn(inputs, scalars)
-                    pending_b.append(out)
+                    pending_b.extend(out)
                     return out
 
                 def _sync() -> None:
@@ -376,7 +378,7 @@ def _run_correctness_and_bench(
                     max_allowed_thermal_state=max_thermal,
                     swap_growth_threshold_mb=swap_threshold_mb,
                     correctness_passed=True,
-                    pass_notes=f"M2 eval ABBA ({arm}) {task_id} {task['name']} {list(bshape)} {dt}. Arm A: {baseline_label}. {THERMAL_DISCLOSURE}",
+                    pass_notes=f"Post-M3 eval ABBA ({arm}) {task_id} {task['name']} {list(bshape)} {dt}. Arm A: {baseline_label}. {THERMAL_DISCLOSURE}",
                 )
                 post_mem = probe_memory()
                 post_cmds = capture_raw_mem_cmds()
@@ -449,10 +451,11 @@ def run_kernel_lang(candidate_path: Path, task_id: str, **kw: Any) -> tuple[int,
         }
     artifact = compiled.artifact
     mlx_kernel = artifact.build_mlx_kernel()
+    n_out = task_output_count(task_id)
 
-    def _invoke(inputs: tuple[mx.array, ...], scalars: dict[str, Any]) -> mx.array:
+    def _invoke(inputs: tuple[mx.array, ...], scalars: dict[str, Any]) -> tuple[mx.array, ...]:
         launch = artifact.resolve_launch(inputs, scalars=scalars)
-        return _to_single_array(mlx_kernel(**launch))
+        return _to_array_tuple(mlx_kernel(**launch), n_out)
 
     return _run_correctness_and_bench(
         arm="kernel_lang", task_id=task_id, candidate_path=candidate_path, invoke_fn=_invoke, **kw
@@ -463,6 +466,7 @@ def run_raw_msl(candidate_path: Path, task_id: str, **kw: Any) -> tuple[int, dic
     mod = _load_python_module(candidate_path, f"m2_msl_run_{task_id}")
     raw_kernel = mod.build_kernel()
     run_fn = mod.run_kernel
+    n_out = task_output_count(task_id)
     call_counter = 0
 
     def _counting_kernel(*a: Any, **kw_in: Any) -> Any:
@@ -470,9 +474,9 @@ def run_raw_msl(candidate_path: Path, task_id: str, **kw: Any) -> tuple[int, dic
         call_counter += 1
         return raw_kernel(*a, **kw_in)
 
-    def _invoke(inputs: tuple[mx.array, ...], scalars: dict[str, Any]) -> mx.array:
+    def _invoke(inputs: tuple[mx.array, ...], scalars: dict[str, Any]) -> tuple[mx.array, ...]:
         out = run_fn(_counting_kernel, *inputs, **scalars) if scalars else run_fn(_counting_kernel, *inputs)
-        return _to_single_array(out)
+        return _to_array_tuple(out, n_out)
 
     return _run_correctness_and_bench(
         arm="mlx_metal_kernel_raw_msl",
@@ -485,17 +489,17 @@ def run_raw_msl(candidate_path: Path, task_id: str, **kw: Any) -> tuple[int, dic
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="M2 eval compile/run verifier for both arms.")
+    parser = argparse.ArgumentParser(description="M2/Post-M3 eval compile/run verifier for both arms.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     for name in ("compile-kl", "compile-msl"):
         p = sub.add_parser(name)
         p.add_argument("candidate", type=Path)
-        p.add_argument("--task", required=True, choices=M1_SUBSET_IDS)
+        p.add_argument("--task", required=True, choices=POST_M3_SUBSET_IDS)
         p.add_argument("--json-out", type=Path, default=None)
     for name in ("run-kl", "run-msl"):
         p = sub.add_parser(name)
         p.add_argument("candidate", type=Path)
-        p.add_argument("--task", required=True, choices=M1_SUBSET_IDS)
+        p.add_argument("--task", required=True, choices=POST_M3_SUBSET_IDS)
         p.add_argument("--skip-bench", action="store_true")
         p.add_argument("--warmup-iters", type=int, default=5)
         p.add_argument("--trials", type=int, default=25)

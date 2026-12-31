@@ -17,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from eval.m2_tasks import M1_SUBSET_IDS, load_prereg
+from eval.m2_tasks import M1_SUBSET_IDS, POST_M3_SUBSET_IDS, load_prereg
 from eval.verify_doc_parity import DEFAULT_DOC_A, DEFAULT_DOC_B, check_doc_parity, render_markdown as render_parity_md
 
 MODEL_ID = "claude-sonnet-5-5-medium"
@@ -62,7 +62,8 @@ def _build_attempt_prompt(
         format_instructions = (
             "OUTPUT FORMAT (arm = kernel_lang):\n"
             "- Output ONLY a single fenced code block (```kernel-lang ... ```) containing the complete `.x` kernel source.\n"
-            "- Use the exact tensor and scalar parameter names from the task's `reference_spec` (for example, `eps: scalar<f32>` if `eps` is listed).\n"
+            "- Use the exact tensor and scalar parameter names from the task's `reference_spec` (for example, `eps: scalar<f32>`, `scale: scalar<f32>`, or `offset: scalar<i32>` if listed, and multiple `out` tensors in order if multiple outputs are listed).\n"
+            "- For rank-polymorphic specs (`[...]` or `[..., N]`), declare `tensor<T>[...]` / `tensor<T>[..., N]` and loop with `numel(x)` / `batch(x)`.\n"
             "- Make the kernel generic over `<T: float>` so it supports all listed floating-point dtypes in `dtypes`.\n"
             "- Do NOT invoke any tools (no file reads, no edits, no web search, no shell commands). Respond directly with the code block."
         )
@@ -71,10 +72,10 @@ def _build_attempt_prompt(
             "OUTPUT FORMAT (arm = mlx_metal_kernel_raw_msl):\n"
             "- Output ONLY a single fenced Python code block (```python ... ```) defining:\n"
             "  1. `build_kernel()` -> returns a single `mx.fast.metal_kernel(...)` instance (body-only MSL, `ensure_row_contiguous=True`).\n"
-            "  2. `run_kernel(kernel, *inputs, **scalars)` -> launches `kernel(...)` with concrete `template`, `grid`, `threadgroup`, `output_shapes`, `output_dtypes`, and returns the output `mx.array`.\n"
+            "  2. `run_kernel(kernel, *inputs, **scalars)` -> launches `kernel(...)` with concrete `template`, `grid`, `threadgroup`, `output_shapes`, `output_dtypes`, and returns the output `mx.array` (or a tuple of output `mx.array`s in the exact order of `reference_spec.outputs` if multiple outputs are specified).\n"
             "- `run_kernel` MUST compute the result by calling the `kernel` passed to it (do NOT bypass it with native MLX ops).\n"
             "- Handle all listed `dtypes` and ALL listed `shapes` (including odd, sub-threadgroup, and multi-rank shapes if specified).\n"
-            "- If the task has a scalar parameter such as `eps`, `run_kernel(kernel, x, eps=1e-6)` receives it as a keyword float argument.\n"
+            "- If the task has a scalar parameter such as `eps`, `scale`, or `offset`, `run_kernel(kernel, *inputs, ...)` receives it as a keyword argument.\n"
             "- Do NOT invoke any tools (no file reads, no edits, no web search, no shell commands). Respond directly with the code block."
         )
 
@@ -122,8 +123,8 @@ def _build_attempt_prompt(
     return "\n\n".join(parts) + "\n"
 
 
-def _prepare_isolated_attempt_ws(arm: str, task_id: str, attempt_index: int) -> tuple[Path, Path]:
-    ws = (WS_ROOT / arm / task_id / f"attempt_{attempt_index}").resolve()
+def _prepare_isolated_attempt_ws(arm: str, task_id: str, attempt_index: int, ws_root: Path = WS_ROOT) -> tuple[Path, Path]:
+    ws = (ws_root / arm / task_id / f"attempt_{attempt_index}").resolve()
     agents_dir = ws / ".agents"
     agents_dir.mkdir(parents=True, exist_ok=True)
     audit_log = agents_dir / "hook_audit.jsonl"
@@ -271,13 +272,19 @@ def run_eval(
     *,
     arms: tuple[str, ...] = ARMS,
     task_ids: tuple[str, ...] = M1_SUBSET_IDS,
+    results_dir: Path = RESULTS_DIR,
+    ws_root: Path = WS_ROOT,
     warmup_iters: int = 5,
     trials: int = 25,
     inner_iters: int = 15,
     max_thermal: str = "nominal",
     resume: bool = True,
 ) -> None:
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    results_dir = results_dir.resolve()
+    ws_root = ws_root.resolve()
+    results_dir.mkdir(parents=True, exist_ok=True)
+    eval_log_path = results_dir / "eval_log.jsonl"
+    artifacts_dir = results_dir / "artifacts"
     prereg = load_prereg()
     proto = prereg["protocol"]["equal_length_doc_protocol"]
 
@@ -288,8 +295,8 @@ def run_eval(
         max_word_delta_pct=float(proto["max_word_count_delta_pct"]),
         max_token_delta_pct=float(proto["max_token_count_delta_pct"]),
     )
-    (RESULTS_DIR / "doc_parity.json").write_text(json.dumps(parity, indent=2) + "\n", encoding="utf-8")
-    (RESULTS_DIR / "doc_parity.md").write_text(render_parity_md(parity), encoding="utf-8")
+    (results_dir / "doc_parity.json").write_text(json.dumps(parity, indent=2) + "\n", encoding="utf-8")
+    (results_dir / "doc_parity.md").write_text(render_parity_md(parity), encoding="utf-8")
     if not parity["passed"]:
         raise RuntimeError(f"Equal-length doc parity gate FAILED: {json.dumps(parity)}")
     print(
@@ -306,7 +313,7 @@ def run_eval(
     tasks_by_id = {t["id"]: t for t in prereg["tasks"]}
     max_attempts = int(prereg["protocol"]["attempt_budget"]["max_attempts"])
 
-    existing = _load_existing_log(EVAL_LOG_PATH) if resume else []
+    existing = _load_existing_log(eval_log_path) if resume else []
     done_attempts: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for row in existing:
         done_attempts.setdefault((row["arm"], row["task_id"]), []).append(row)
@@ -352,11 +359,11 @@ def run_eval(
                     prev_correctness_report=prev_corr,
                     prev_perf_eval=prev_perf,
                 )
-                ws, audit_log = _prepare_isolated_attempt_ws(arm, task_id, attempt_idx)
+                ws, audit_log = _prepare_isolated_attempt_ws(arm, task_id, attempt_idx, ws_root=ws_root)
                 agy_res = _invoke_agy_headless(prompt_text, ws, audit_log)
 
                 candidate_code = _extract_code_block(agy_res["response_text"], arm)
-                art_dir = ARTIFACTS_DIR / arm / task_id / f"attempt_{attempt_idx}"
+                art_dir = artifacts_dir / arm / task_id / f"attempt_{attempt_idx}"
                 art_dir.mkdir(parents=True, exist_ok=True)
                 cand_path = art_dir / f"{task['name']}{ext}"
                 cand_path.write_text(candidate_code, encoding="utf-8")
@@ -456,7 +463,7 @@ def run_eval(
                     "correctness_passed": correctness_passed,
                     "perf_passed": perf_passed,
                 }
-                _append_jsonl(EVAL_LOG_PATH, record)
+                _append_jsonl(eval_log_path, record)
 
                 print(
                     f"  -> compile={compile_passed} correct={correctness_passed} perf={perf_passed} "
@@ -475,9 +482,12 @@ def run_eval(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run M2 evaluation per preregistration v1.1.")
+    parser = argparse.ArgumentParser(description="Run M2 / Post-M3 evaluation per preregistration v1.1.")
+    parser.add_argument("--suite", choices=["m1", "post_m3"], default="m1")
+    parser.add_argument("--results-dir", type=Path, default=None)
+    parser.add_argument("--ws-root", type=Path, default=None)
     parser.add_argument("--arm", choices=ARMS, action="append", dest="arms")
-    parser.add_argument("--task", choices=M1_SUBSET_IDS, action="append", dest="tasks")
+    parser.add_argument("--task", choices=POST_M3_SUBSET_IDS, action="append", dest="tasks")
     parser.add_argument("--warmup-iters", type=int, default=5)
     parser.add_argument("--trials", type=int, default=25)
     parser.add_argument("--inner-iters", type=int, default=15)
@@ -485,9 +495,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-resume", action="store_true")
     args = parser.parse_args(argv)
 
+    default_tasks = POST_M3_SUBSET_IDS if args.suite == "post_m3" else M1_SUBSET_IDS
+    default_results = (REPO_ROOT / "results" / "m2_post_m3") if args.suite == "post_m3" else RESULTS_DIR
+    default_ws = (REPO_ROOT / "tmp" / "m2_post_m3_ws") if args.suite == "post_m3" else WS_ROOT
+
     run_eval(
         arms=tuple(args.arms) if args.arms else ARMS,
-        task_ids=tuple(args.tasks) if args.tasks else M1_SUBSET_IDS,
+        task_ids=tuple(args.tasks) if args.tasks else default_tasks,
+        results_dir=args.results_dir or default_results,
+        ws_root=args.ws_root or default_ws,
         warmup_iters=args.warmup_iters,
         trials=args.trials,
         inner_iters=args.inner_iters,
