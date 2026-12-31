@@ -1,0 +1,187 @@
+"""Markdown and JSON report rendering with non-rounding truncation."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from harness.contract import validate_benchmark_result
+from harness.stats import fmt_trunc
+from harness.thermal import THERMAL_DISCLOSURE
+
+
+def _fmt_stat_row(label: str, stat: dict[str, Any]) -> str:
+    median = fmt_trunc(stat["median"], 4)
+    mean = fmt_trunc(stat["mean"], 4)
+    stddev = fmt_trunc(stat["stddev"], 4)
+    ci_low = fmt_trunc(stat["ci_95_low"], 4)
+    ci_high = fmt_trunc(stat["ci_95_high"], 4)
+    pct_diff = fmt_trunc(stat["pct_diff"], 4)
+    ci_method = stat["ci_method"]
+    return (
+        f"| {label} | {median} | {mean} | {stddev} | "
+        f"[{ci_low}, {ci_high}] | {pct_diff}% | `{ci_method}` |"
+    )
+
+
+def render_markdown(result: dict[str, Any]) -> str:
+    """Render a contract-validated benchmark result into a Markdown report."""
+    validate_benchmark_result(result)
+
+    status = "PASS" if result["pass"] else "FAIL"
+    versions = result["versions"]
+    machine = result["machine"]
+    config = result["config"]
+    arms = result["arms"]
+    stats = result["stats"]
+    thermal = result["thermal_report"]
+    criteria = result["pass_criteria"]
+
+    lines: list[str] = [
+        f"# Benchmark Report ({status})",
+        "",
+        f"- **Contract Version:** `{result['contract_version']}`",
+        f"- **Git Commit:** `{result['git_commit']}`",
+        f"- **Overall Result:** **{status}**",
+        "",
+        "## Thermal Gating Disclosure",
+        "",
+        f"> {THERMAL_DISCLOSURE}",
+        "",
+        f"- **Method:** `{thermal['method']}`",
+        f"- **Powermetrics Available:** `{thermal['powermetrics_available']}`",
+        f"- **GPU Frequency Gating:** `{thermal['gpu_freq_gating']}`",
+        f"- **Pre-Run State:** `{thermal.get('pre_run_state', 'n/a')}`",
+        f"- **Post-Run State:** `{thermal.get('post_run_state', 'n/a')}`",
+        f"- **Max Observed State:** `{thermal['max_observed_state']}`",
+        f"- **Discarded Throttled Runs:** `{len(thermal['discarded_throttled_runs'])}`",
+        "",
+        "## Pinned Versions",
+        "",
+        "| Component | Version |",
+        "| --- | --- |",
+        f"| Python | `{versions['python']}` |",
+        f"| MLX | `{versions['mlx']}` |",
+        f"| NumPy | `{versions['numpy']}` |",
+        f"| Swift | `{versions['swift']}` |",
+        f"| OS | `{versions['os']}` |",
+        f"| OS Build | `{versions['os_build']}` |",
+        "",
+        "## Machine",
+        "",
+        "| Property | Value |",
+        "| --- | --- |",
+        f"| Model Name | `{machine['model_name']}` |",
+        f"| Model Identifier | `{machine['model_identifier']}` |",
+        f"| Chip | `{machine['chip']}` |",
+        f"| GPU Cores | `{machine['gpu_cores']}` |",
+        f"| Apple GPU Family | `{machine.get('apple_gpu_family', 'n/a')}` |",
+        f"| Memory (GB) | `{machine['memory_gb']}` |",
+        "",
+        "## Benchmark Configuration",
+        "",
+        "| Parameter | Value |",
+        "| --- | --- |",
+        f"| Interleaving | `{config['interleaving']}` |",
+        f"| Warmup Iters | `{config['warmup_iters']}` |",
+        f"| Trials (Target) | `{config['trials']}` |",
+        f"| Inner Iters | `{config['inner_iters']}` |",
+        f"| Max Allowed Thermal State | `{config['max_allowed_thermal_state']}` |",
+        "",
+        "## Arms",
+        "",
+        "| Arm | Name | Backend | Kernel ID | Shape | Dtype | Valid Trials |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+
+    for arm_key, arm_label in (("arm_a", "Arm A"), ("arm_b", "Arm B")):
+        arm = arms[arm_key]
+        lines.append(
+            f"| {arm_label} | `{arm['name']}` | `{arm['backend']}` | "
+            f"`{arm.get('kernel_id', 'n/a')}` | `{arm.get('shape', 'n/a')}` | "
+            f"`{arm.get('dtype', 'n/a')}` | `{len(arm['raw_trial_ms'])}` |"
+        )
+
+    lines.extend(
+        [
+            "",
+            "## Statistical Summary (Truncated Toward Zero, 4 Decimals)",
+            "",
+            "| Series | Median (ms) | Mean (ms) | Stddev (ms) | 95% CI (ms) | Pct Diff | CI Method |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+            _fmt_stat_row("Arm A", stats["arm_a"]),
+            _fmt_stat_row("Arm B", stats["arm_b"]),
+            _fmt_stat_row("Paired Diff (B - A)", stats["paired_diff"]),
+            "",
+        ]
+    )
+
+    paired = stats["paired_diff"]
+    if "ci_95_pct_low" in paired and "ci_95_pct_high" in paired:
+        lines.extend(
+            [
+                f"- **Paired Diff Median (% vs Arm A Median):** `{fmt_trunc(paired['pct_diff_median'], 4)}%`",
+                f"- **Paired Diff Mean 95% CI (% vs Arm A Median):** "
+                f"`[{fmt_trunc(paired['ci_95_pct_low'], 4)}%, {fmt_trunc(paired['ci_95_pct_high'], 4)}%]` "
+                f"(half-width `{fmt_trunc(paired['ci_95_half_width_pct'], 4)}%`)",
+                "",
+            ]
+        )
+
+    lines.extend(
+        [
+            "## Pass / Fail Criteria",
+            "",
+            "| Criterion | Value |",
+            "| --- | --- |",
+        ]
+    )
+    for key, val in criteria.items():
+        if isinstance(val, float):
+            formatted = fmt_trunc(val, 4)
+        else:
+            formatted = str(val)
+        lines.append(f"| `{key}` | `{formatted}` |")
+
+    lines.extend(
+        [
+            "",
+            "## Discarded Throttled Runs",
+            "",
+            "| Timestamp (UTC) | Trial Index | Arm | Thermal State | Before | After | Reason |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
+    )
+
+    discarded = thermal["discarded_throttled_runs"]
+    if discarded:
+        for entry in discarded:
+            lines.append(
+                f"| `{entry['timestamp_utc']}` | `{entry['trial_index']}` | "
+                f"`{entry['arm']}` | `{entry['thermal_state']}` | "
+                f"`{entry['thermal_state_before']}` | `{entry['thermal_state_after']}` | "
+                f"`{entry.get('reason', 'throttled')}` |"
+            )
+    else:
+        lines.append("| _None (0 discarded throttled runs)_ | - | - | - | - | - | - |")
+
+    lines.append("")
+    return "\n".join(lines)
+
+
+def write_report(
+    result: dict[str, Any],
+    json_path: Path | str,
+    md_path: Path | str,
+) -> None:
+    """Validate result and write both JSON and Markdown reports to disk."""
+    validate_benchmark_result(result)
+
+    json_file = Path(json_path)
+    md_file = Path(md_path)
+    json_file.parent.mkdir(parents=True, exist_ok=True)
+    md_file.parent.mkdir(parents=True, exist_ok=True)
+
+    json_file.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    md_file.write_text(render_markdown(result), encoding="utf-8")
