@@ -83,14 +83,35 @@ M1 implements the `.x` kernel language core (lexer, parser, semantic checker, Co
 
 ---
 
+## M5 4-Bit Affine QMM & End-to-End `mlx-lm` Prefill Checkpoints (`results/m5/`)
+
+- **Per-Op 4-Bit Affine QMM ([`results/m5/summary.md`](./results/m5/summary.md), commit `edc5f6b`):** Across all 12 Qwen3.5-9B prefill projections (`ffn_gate_up`, `qkv`, `4096x4096`, `ffn_down` × `M=512, 2048, 8192`), `kernel-lang`'s `kernels/m5/qmm_4bit_affine.x` (`64x64x32_sg2x2_sw4_vw2_pf1_half`, FP32 accumulation) beats stock MLX `0.33.0` `mx.quantized_matmul` by **`1.354x–1.387x`** (`-26.05%` to `-27.92%` paired ABBA latency, every 95% CI strictly >10% faster), peaking at **`3.950 TFLOP/s` (`74.5%` MFU)** on `ffn_down` at `M=8192` (`44/44` correctness PASS: `28/28` odd/small + `16/16` real Qwen3.5-9B weights).
+- **Activation Absmax Audit & Full-Model Parity ([`results/m5/activation_range.md`](./results/m5/activation_range.md), [`results/m5/parity.md`](./results/m5/parity.md), commit `59fd9ea`):**
+  - All `249/249` `QuantizedLinear` layers audited across `short`/`1k`/`8k` prompts: global max input absmax = **`302.0000`** (`layers.26.mlp.down_proj`, vs FP16 limit `65504`), `0` non-finite outputs.
+  - Runtime monkeypatch (`kernels/m5/mlx_lm_patch.py`, zero `site-packages` edits; `225/249` layers = `99.95%` FLOPs on `half` TG, `24` GatedDeltaNet `linear_attn.in_proj_b` layers = `0.045%` FLOPs on `float` TG) passes **`64/64` exact greedy token parity** (`temp=0.0`) on `short` (`64`), `1k` (`1024`), and `8k` (`8192`) prompts (first-step `max_abs = 0.093750`, cosine sim `>= 0.999976`) and achieves **`4.2994` vs `4.3166`** (`-0.3975%`) exact 8k (`8191`-token) cross-entropy perplexity.
+- **End-to-End Prefill ABBA Benchmark ([`results/m5/e2e_prefill.md`](./results/m5/e2e_prefill.md)):** Prompt caching OFF, `prefill_step_size=512`, exact Student-$t$ 95% CIs, `ProcessInfo.thermalState = nominal` (with `powermetrics` GPU-frequency gating unavailable due to no passwordless sudo), `swap_growth_flagged = False`. `llama.cpp Q4_0` rows from `results/m0/reprofile.json` (`12fa8dc`) are explicitly **not same-run**:
+
+| Stack | Context | Clean / Thermal / Swap | Median `tok/s` | 95% CI (`tok/s`) | Speedup vs Stock | Latency Diff (95% CI) | Notes |
+| --- | :---: | :---: | ---: | :---: | ---: | :---: | --- |
+| Stock `mlx-lm 0.32.2` | `1k` (`1024`) | `5 / 0 / 1` | `188.52` | `[184.59, 196.51]` | `1.000x` | `0.00%` | same-run ABBA arm A |
+| **Patched `kernel-lang` QMM** | `1k` (`1024`) | `5 / 0 / 1` | **`215.48`** | `[211.41, 223.51]` | **`1.143x`** | **`-12.25%`** `[-13.91%, -10.59%]` | same-run ABBA arm B |
+| `llama.cpp Q4_0` (`12fa8dc`) | `1k` (`1024`) | `5 / 0 / 0` | `275.74` | `[275.61, 275.89]` | — | — | **not same-run** (reference) |
+| Stock `mlx-lm 0.32.2` | `8k` (`8192`) | `5 / 0 / 0` | `190.86` | `[190.54, 191.02]` | `1.000x` | `0.00%` | same-run ABBA arm A |
+| **Patched `kernel-lang` QMM** | `8k` (`8192`) | `5 / 0 / 0` | **`241.27`** | `[240.95, 241.64]` | **`1.264x`** | **`-20.94%`** `[-21.03%, -20.84%]` | same-run ABBA arm B |
+| `llama.cpp Q4_0` (`12fa8dc`) | `8k` (`8192`) | `5 / 0 / 0` | `261.32` | `[261.09, 261.67]` | — | — | **not same-run** (reference) |
+
+- **Decode (`M == 1`) Sanity:** `34.59` vs `34.59 tok/s` (`+0.00%`, `3` paired runs × `64` tokens at depth `1024`), with `m1_100pct_stock_routed = True` (`0` kernel-lang calls, `15,936` stock `mx.quantized_matmul` calls).
+
+---
+
 ## Repository Layout & Running Tests
 
 - `lang/` — Compiler core (`lexer`, `parser`, `ast`, `ir`, `diagnostics`, `codegen_msl`, `cli`) and versioned contracts (`lang/contract/v0.1.json`, `v0.2.json`)
 - `eval/` — Day-1 pre-registered 20-task benchmark (amendment `v1.1`, `2027-01-01`, reason: no paid API key — primary model `claude-sonnet-5-5-medium` via `agy` headless), equal-length arm docs (`eval/docs/`), and `verify_doc_parity.py`
 - `harness/` — ABBA benchmark runner, Swift `ProcessInfo.thermalState` probe, memory/swap gating, exact Student-$t$ stats, Markdown/JSON reporter, and unit tests
-- `kernels/` — Native MLX Metal baselines (`kernels/baselines.py`) and M1–M4 `.x` kernels + references (`kernels/m1/`, `kernels/m3/`, `kernels/m4/`)
+- `kernels/` — Native MLX Metal baselines (`kernels/baselines.py`) and M1–M5 `.x` kernels, references, runtime monkeypatch, and benchmarks (`kernels/m1/`, `kernels/m3/`, `kernels/m4/`, `kernels/m5/`)
 - `model/` — `Qwen3.5-9B` download & sequential `llama.cpp` / `mlx-lm` / per-op profiling scripts
-- `results/m0/`, `results/m1/`, `results/m2/`, `results/m3/`, `results/m4/` — Raw JSON, Markdown reports, doc parity output, and terminal captures
+- `results/m0/`, `results/m1/`, `results/m2/`, `results/m3/`, `results/m4/`, `results/m5/` — Raw JSON, Markdown reports, doc parity output, figures, and terminal captures
 
 ```bash
 # Default deterministic test suite (excludes live_gpu timing benchmarks)

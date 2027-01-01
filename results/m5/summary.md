@@ -2,7 +2,7 @@
 
 > Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).
 
-> **Scope:** Per-op 4-bit affine quantized matmul in MLX's exact format (`group_size=64`, `bits=4`, `bf16` scales/biases, `uint32` little-endian packed weights, `transpose=True`, FP32 accumulation per Contract v0.2) written in `kernel-lang` (`kernels/m5/qmm_4bit_affine.x`) vs `mx.quantized_matmul` on real Qwen3.5-9B weights (`models/qwen3.5-9b-mlx-4bit/`). End-to-end `mlx-lm` benchmarking is **not** run in M5.
+> **Scope:** (a) Per-op 4-bit affine quantized matmul in MLX's exact format (`group_size=64`, `bits=4`, `bf16` scales/biases, `uint32` little-endian packed weights, `transpose=True`, FP32 accumulation per Contract v0.2) written in `kernel-lang` (`kernels/m5/qmm_4bit_affine.x`) vs `mx.quantized_matmul` on real Qwen3.5-9B weights (`models/qwen3.5-9b-mlx-4bit/`); and (b) Step (b) runtime monkeypatch integration into `mlx-lm 0.32.2` (`kernels/m5/mlx_lm_patch.py`, zero `site-packages` edits), full activation absmax audit (`results/m5/activation_range.md`), full-model greedy + 8k perplexity parity (`results/m5/parity.md`), and end-to-end ABBA prefill + decode sanity benchmarks (`results/m5/e2e_prefill.md`).
 
 > **STOP RULE & `>=10%` Gate Verdict:** **YES — `ffn_gate_up` clears `>=10%` faster than `mx.quantized_matmul` across all three prefill lengths (`M=512, 2048, 8192`) with the 95% Student-t CI strictly above zero** (in fact, the entire 95% CI exceeds 10% speedup on all M values; STOP RULE cleared -> proceeded to `qkv`, `4096x4096`, and `ffn_down`).
 
@@ -59,8 +59,43 @@ Apple M1 Pro hardware ceilings: `F_peak = 5.3 TFLOP/s` (FP16/FP32), `B_peak = 20
 | `ffn_down` | `(2048, 4096, 12288)` | `72.832` | `52.643` | **`1.383x`** | **`-27.68%`** | `[-27.75%, -27.62%]` | `2.830` (`53.4%`) | `3.916` (`73.8%`) | `0.12500` | `29.0%->29.0%` | `-8.00` | `nominal` | [`abba_ffn_down_m2048.md`](./abba_ffn_down_m2048.md) |
 | `ffn_down` | `(8192, 4096, 12288)` | `289.637` | `208.755` | **`1.387x`** | **`-27.92%`** | `[-27.96%, -27.87%]` | `2.847` (`53.7%`) | `3.950` (`74.5%`) | `0.12500` | `27.0%->33.0%` | `-48.00` | `nominal` | [`abba_ffn_down_m8192.md`](./abba_ffn_down_m8192.md) |
 
-## 5. Honest Caveats & Next Steps (Stopped Before End-to-End)
+## 5. Step (b) Activation Range & FP16-Staging Audit ([`activation_range.md`](./activation_range.md), `59fd9ea`)
 
-- **Dynamic-Range Caveat for `half` TG Path:** The default `tg_dtype="half"` fast path assumes activations and dequantized weights stay within FP16 finite range (`|v| <= 65504`). All real Qwen3.5-9B 4-bit weights (`|w| < 0.8`) and standard transformer activations stay orders of magnitude below `65504`, with 3 extra mantissa bits over `bf16` and FP32 accumulation (`simdgroup_float8x8`). For extreme dynamic-range inputs or `fp32` tensors, `QmmTuneConfig(..., tg_dtype="float")` provides a full-range FP32 TG fallback.
+- **Coverage:** All `249/249` `QuantizedLinear` layers of `models/qwen3.5-9b-mlx-4bit` audited at `M > 1` across `short` (`52` tok), `1k` (`1024` tok), and `8k` (`8192` tok) prompts.
+- **Dynamic Range:** Global max input activation absmax is **`302.0000`** (`language_model.model.layers.26.mlp.down_proj`) — over `200x` below FP16 finite max (`65504`) and the `60,000` staging threshold. `0` layers exceed the threshold and `0` layers produce non-finite outputs under `tg_dtype="half"`.
+- **Isolated Output Diff:** Max isolated FP16-staged vs stock output diff is **`1.000000`** at `language_model.model.layers.31.mlp.down_proj` (output peak `239.0000`, relative diff `0.004184`, mean abs diff `0.002698`).
+
+## 6. Step (b) Full-Model Parity Verification ([`parity.md`](./parity.md), `59fd9ea`)
+
+- **Overall Verdict:** **`PASS`** (runtime monkeypatch `kernels/m5/mlx_lm_patch.py`, `M > 1` only; `225/249` layers = `99.95%` of prefill FLOPs on `64x64x32_sg2x2_sw4_vw2_pf1_half`, and `24` GatedDeltaNet `linear_attn.in_proj_b` layers `N=32, K=4096` = `0.045%` of prefill FLOPs routed to `tg_dtype="float"`).
+- **Greedy `temp=0.0` 64-Token Parity:**
+
+| Prompt | Prompt Len | Greedy Match | First-Step `max_abs` | First-Step `mean_abs` | Top-1 Match | Cosine Sim | Decode (`M=1`) Patched / Stock Calls |
+| --- | ---: | :---: | ---: | ---: | :---: | ---: | :---: |
+| `short` | `64` | **`64/64`** (PASS) | `0.093750` | `0.013498` | `True` | `0.99998396` | `0 / 15687` |
+| `1k` | `1024` | **`64/64`** (PASS) | `0.093750` | `0.014477` | `True` | `0.99997692` | `0 / 15687` |
+| `8k` | `8192` | **`64/64`** (PASS) | `0.093750` | `0.010991` | `True` | `0.99998029` | `0 / 15687` |
+
+- **Exact 8k (`8191`-Token) Cross-Entropy Perplexity:** Stock `mlx-lm 0.32.2` = **`4.316578`** (mean NLL `1.46246293`) vs Patched `kernel-lang` = **`4.299419`** (mean NLL `1.45847980`, abs diff `0.017159`, rel diff **`-0.3975%`**, slightly lower perplexity because `half`/`float` TG staging preserves 10–23 mantissa bits during affine dequantization vs MLX's 7-bit `bf16` rounding).
+- **Decode (`M == 1`) Stock Routing Proof:** `0` patched kernel-lang calls and `15,687` (`100%`) stock `mx.quantized_matmul` calls across all three prompts.
+
+## 7. Step (b) End-to-End Prefill ABBA Benchmark & Decode Sanity ([`e2e_prefill.md`](./e2e_prefill.md))
+
+- **Protocol:** Exact ABBA pairs (`A1 -> B1 -> B2 -> A2`, `n=5` clean pairs per regime), prompt caching OFF, `prefill_step_size=512`, Student-$t$ 95% CIs, swap-growth gate `>64.0 MB`, `ProcessInfo.thermalState = nominal` verified across every arm (with symmetric `20.0s` inter-arm thermal pacing on 8k). `llama.cpp Q4_0` reference rows are read from `results/m0/reprofile.json` (commit `12fa8dc`) and are explicitly **not same-run**.
+
+| Stack | Context | Clean / Thermal / Swap | Median `tok/s` | 95% CI (`tok/s`) | Speedup vs Stock | Latency Diff (95% CI) | Peak Mem (GiB) | Swap Delta (MB) | Thermal | Notes |
+| --- | :---: | :---: | ---: | :---: | ---: | :---: | ---: | ---: | :---: | --- |
+| Stock `mlx-lm 0.32.2` | `1k` (`1024`) | `5 / 0 / 1` | `188.52` | `[184.59, 196.51]` | `1.000x` | `0.00%` | `5.52` | `+12.62` | `nominal` | same-run ABBA arm A |
+| **Patched `kernel-lang` QMM** | `1k` (`1024`) | `5 / 0 / 1` | **`215.48`** | `[211.41, 223.51]` | **`1.143x`** | **`-12.25%`** `[-13.91%, -10.59%]` | `5.54` | `+12.62` | `nominal` | same-run ABBA arm B |
+| `llama.cpp Q4_0` (`12fa8dc`) | `1k` (`1024`) | `5 / 0 / 0` | `275.74` | `[275.61, 275.89]` | — | — | — | — | `nominal` | **not same-run** (reference) |
+| Stock `mlx-lm 0.32.2` | `8k` (`8192`) | `5 / 0 / 0` | `190.86` | `[190.54, 191.02]` | `1.000x` | `0.00%` | `5.94` | `-112.06` | `nominal` | same-run ABBA arm A |
+| **Patched `kernel-lang` QMM** | `8k` (`8192`) | `5 / 0 / 0` | **`241.27`** | `[240.95, 241.64]` | **`1.264x`** | **`-20.94%`** `[-21.03%, -20.84%]` | `5.93` | `-112.06` | `nominal` | same-run ABBA arm B |
+| `llama.cpp Q4_0` (`12fa8dc`) | `8k` (`8192`) | `5 / 0 / 0` | `261.32` | `[261.09, 261.67]` | — | — | — | — | `nominal` | **not same-run** (reference) |
+
+- **Decode (`M == 1`) Sanity (`3` paired runs x `64` tokens at depth `1024`):** Stock `34.59 tok/s` (`[34.45, 34.70]`) vs Patched `34.59 tok/s` (`[34.48, 34.70]`, diff **`+0.00%`**); `m1_100pct_stock_routed = True` (`0` kernel-lang calls, `15,936` stock calls).
+
+## 8. Honest Caveats & Disclosures
+
+- **Dynamic-Range Caveat for `half` TG Path:** The default `tg_dtype="half"` fast path assumes activations and dequantized weights stay within FP16 finite range (`|v| <= 65504`). All `249` Qwen3.5-9B 4-bit layers stayed `<= 302.0` (`|w| < 0.8`), with 3 extra mantissa bits over `bf16` and FP32 accumulation (`simdgroup_float8x8`). For extreme dynamic-range inputs, `fp32` tensors, or sensitive recurrent gate projections (`in_proj_b`), `QmmTuneConfig(..., tg_dtype="float")` provides a full-range FP32 TG path.
+- **Runtime Monkeypatch Scope:** `kernels/m5/mlx_lm_patch.py` patches `mlx_lm` strictly in-process at runtime for `M > 1` without touching `site-packages`.
 - **Thermal-Gating Limitation:** Thermal gating: ProcessInfo.thermalState only; GPU-frequency gating via powermetrics is unavailable (no passwordless sudo).
-- **Hard Stop Before End-to-End:** Per M5 scope, `mlx-lm` was not modified and end-to-end model prefill benchmarks were not executed yet.
