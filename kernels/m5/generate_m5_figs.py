@@ -249,20 +249,25 @@ def _build_fig_b(e2e: dict[str, Any], parity: dict[str, Any], m0: dict[str, Any]
 
     ppl = parity["perplexity_8k"]
     dec = e2e["decode_m1_sanity"]
-    p_short = parity["prompts"]["short"]
-    p_1k = parity["prompts"]["1k"]
-    p_8k = parity["prompts"]["8k"]
+    prompt_entries = list(parity["prompts"].values())
+    n_prompts = len(prompt_entries)
+    gen_tokens_set = {int(p["gen_tokens"]) for p in prompt_entries}
+    if len(gen_tokens_set) != 1:
+        raise RuntimeError(f"Expected uniform gen_tokens across parity prompts, got {gen_tokens_set}")
+    gen_tokens = next(iter(gen_tokens_set))
+    if not all(int(p["matching_tokens"]) == gen_tokens for p in prompt_entries):
+        raise RuntimeError("Not all parity prompts achieved exact greedy match")
+    n_fp32_layers = len(e2e["fp32_layers"])
 
     parity_line_1 = (
-        f"PARITY PASS: Greedy {p_short['matching_tokens']}/{p_short['gen_tokens']} (short), "
-        f"{p_1k['matching_tokens']}/{p_1k['gen_tokens']} (1k), "
-        f"{p_8k['matching_tokens']}/{p_8k['gen_tokens']} (8k) | "
-        f"8k PPL {ppl['stock']['perplexity']:.4f} vs {ppl['patched']['perplexity']:.4f} ({ppl['perplexity_rel_diff_pct']:+.2f}%)"
+        f"PARITY: same greedy tokens, {n_prompts} prompts \u00d7 {gen_tokens} tokens "
+        f"(synthetic-token prompts) | 8k repo-docs PPL {ppl['stock']['perplexity']:.4f} vs "
+        f"{ppl['patched']['perplexity']:.4f}"
     )
     parity_line_2 = (
         f"DECODE (M=1): 100% stock QMM ({dec['stock_tok_s']['median']:.2f} vs "
         f"{dec['patched_tok_s']['median']:.2f} tok/s, {dec['median_pct_diff']:+.2f}%) | "
-        f"FP32-staged: {len(e2e['fp32_layers'])}/249 (in_proj_b)"
+        f"in_proj_b ({n_fp32_layers}/249 layers) runs in fp32"
     )
 
     m0_mlx_1k = float(m0["summary"]["runtimes"]["mlx_lm_4bit"]["regimes"]["prefill_1k"]["primary"]["median"])
@@ -568,13 +573,19 @@ def _build_fig_d(m2: dict[str, Any]) -> dict[str, Any]:
         },
     ]
 
-    summary_line_1 = (
-        f"TOTAL (T01-T{n_eval:02d}): kernel-lang {kl_out:,} tok ({kl_p3}/{n_eval} pass@3) vs "
-        f"raw MSL {msl_out:,} tok ({msl_p3}/{n_eval} pass@3) — {ratio_all:.1f}x fewer output tokens"
-    )
-    summary_line_2 = (
-        f"FRESH (T07-T13): {kl_fresh_out:,} vs {msl_fresh_out:,} ({ratio_fresh:.1f}x fewer) | "
-        f"PARTIAL {n_eval}/{n_total}: {n_def} tasks (T14-T20) deferred | Model: {model_id}"
+    deferred_rows = [
+        {
+            "id": str(d["id"]),
+            "name": str(d["name"]),
+            "category": str(d["category"]),
+            "reason": str(d["reason"]),
+        }
+        for d in m2["deferred_tasks"]
+    ]
+
+    summary_line = (
+        f"TOTAL (T01-T{n_eval:02d}): {kl_out:,} KL vs {msl_out:,} raw MSL ({ratio_all:.1f}x fewer) | "
+        f"Full pass@3: {kl_p3}/{n_eval} both arms | Fresh T07-T13: {kl_fresh_out:,} vs {msl_fresh_out:,} ({ratio_fresh:.1f}x)"
     )
 
     thermal_disc = str(m2.get("thermal_gating", {}).get("disclosure", THERMAL_DISCLOSURE))
@@ -582,17 +593,20 @@ def _build_fig_d(m2: dict[str, Any]) -> dict[str, Any]:
     return {
         "out": str(FIGS_DIR / "fig_d_m2_eval.png"),
         "data": {
-            "tag": f"M2 EVAL · PARTIAL {n_eval}/{n_total}",
-            "subtitle": f"Post-M3 authoring eval ({n_eval} expressible tasks, T01-T13) — kernel-lang vs raw Metal (MSL)",
+            "tag": f"M2 EVAL · POST-M3 PARTIAL ({n_eval}/{n_total})",
+            "title": f"{n_eval} of {n_total} pre-registered tasks expressible so far (POST-M3 PARTIAL)",
+            "subtitle": f"kernel-lang vs mlx_metal_kernel raw MSL on T01-T{n_eval:02d}; {n_def} tasks (T{n_eval + 1}-T{n_total}) still deferred at M3",
             "x_max": x_max,
             "kpis": kpis,
             "rows": rows,
-            "summary_line_1": summary_line_1,
-            "summary_line_2": summary_line_2,
+            "deferred_rows": deferred_rows,
+            "deferred_badge": f"{n_def}/{n_total} DEFERRED",
+            "summary_line": summary_line,
             "commits_footer": f"Source: results/m2_post_m3/summary.json ({c_m2}) | Compiler: {compiler_sha} | Prereg v{prereg_ver}",
             "extra_footer": (
-                f"PARTIAL {n_eval}/{n_total}: T14-T20 deferred at M3. Both arms ran identical model ({model_id}), "
-                f"doc-parity (+-5% gate PASS), and 3-attempt budget."
+                f"Note: T03 passed only after rank polymorphism was added post-M2. "
+                f"Fresh tasks T07-T13 alone show a {ratio_fresh:.1f}x output-token difference "
+                f"({kl_fresh_out:,} vs {msl_fresh_out:,}; {kl_fresh_p3}/{n_fresh} pass@3 both arms). Model: {model_id}."
             ),
             "thermal_disclosure": thermal_disc,
         },
