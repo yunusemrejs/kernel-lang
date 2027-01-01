@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+import statistics
 import subprocess
 from typing import Any
 
@@ -57,10 +58,13 @@ def _git_short_commit_for_path(rel_path: str, fallback: str) -> str:
     return fallback
 
 
-def _build_fig_a(m5: dict[str, Any], m0: dict[str, Any]) -> dict[str, Any]:
+def _build_fig_a(m5: dict[str, Any], m0: dict[str, Any], e2e: dict[str, Any]) -> dict[str, Any]:
     f_peak = float(m0["hardware_specs"]["f_peak_tflops_fp16"])
     m5_commit = _git_short_commit_for_path("results/m5/summary.json", "edc5f6b")
     m0_ops_commit = _git_short_commit_for_path("results/m0/reprofile.json", "b3a9694")
+    mlx_ver = str(m5["versions"]["mlx"])
+    mlx_lm_ver = str(e2e["mlx_lm_version"])
+    baseline_ver_str = f"mlx {mlx_ver} / mlx-lm {mlx_lm_ver}"
 
     # Map M5 projection names to M0 ops_llama Q4_0 shape keys
     proj_meta = [
@@ -118,13 +122,14 @@ def _build_fig_a(m5: dict[str, Any], m0: dict[str, Any]) -> dict[str, Any]:
         f"Across all 12 Qwen3.5-9B prefill shapes (M=512..8192), kernel-lang beats stock MLX by "
         f"{min_sp:.2f}x-{max_sp:.2f}x (every 95% CI strictly >10% faster). On ffn_down at M=8192, "
         f"kernel-lang ({ffn_down_row['kl_tflops']:.2f} TF/s) leads both MLX ({ffn_down_row['mlx_tflops']:.2f}) "
-        f"and llama.cpp Q4_0 ({ffn_down_row['llama_tflops']:.2f} TF/s)."
+        f"and llama.cpp Q4_0 ({ffn_down_row['llama_tflops']:.2f} TF/s) (not same-run)."
     )
 
     return {
         "out": str(FIGS_DIR / "fig_a_per_op_tflops.png"),
         "data": {
             "subtitle": f"Qwen3.5-9B 4-bit projections at M=8192 on Apple M1 Pro (F_peak = {f_peak:.1f} TF/s)",
+            "baseline_legend": f"Stock ({baseline_ver_str})",
             "f_peak": f_peak,
             "rows": rows,
             "m_scaling_rows": m_scaling_rows,
@@ -278,10 +283,15 @@ def _build_fig_b(e2e: dict[str, Any], parity: dict[str, Any], m0: dict[str, Any]
         f"llama.cpp Q4_0 ({llama_commit}) is not same-run."
     )
 
+    mlx_ver = str(e2e["versions"]["mlx"])
+    mlx_lm_ver = str(e2e["mlx_lm_version"])
+    baseline_ver_str = f"mlx {mlx_ver} / mlx-lm {mlx_lm_ver}"
+
     return {
         "out": str(FIGS_DIR / "fig_b_e2e_prefill_toks.png"),
         "data": {
-            "subtitle": f"Apple M1 Pro (16 GB UMA) — Runtime monkeypatch vs stock mlx-lm {e2e['mlx_lm_version']} (ABBA, prompt cache OFF)",
+            "subtitle": f"Apple M1 Pro (16 GB UMA) — Runtime monkeypatch vs stock {baseline_ver_str} (ABBA, prompt cache OFF)",
+            "baseline_legend": f"Stock ({baseline_ver_str})",
             "y_max": y_max,
             "groups": [
                 _grp("1k Context (1,024 tokens)", r1k, l1k),
@@ -369,9 +379,16 @@ def _build_fig_c(
     m5_peak_mfu = max(float(r["kl_roofline"]["mfu_pct"]) for r in m5["abba_results"])
     e2e_1k = e2e["regimes"]["prefill_1k"]
     e2e_8k = e2e["regimes"]["prefill_8k"]
+    e2e_1k_patched = float(e2e_1k["patched_tok_s"]["median"])
     e2e_8k_patched = float(e2e_8k["patched_tok_s"]["median"])
+    e2e_8k_speedup = float(e2e_8k["speedup_x"]["median"])
+    llama_1k_ahead_pct = (m0_llama_1k - e2e_1k_patched) / e2e_1k_patched * 100.0
     llama_8k_ahead_pct = (m0_llama_8k - e2e_8k_patched) / e2e_8k_patched * 100.0
-    llama_ref_commit = str(e2e["llamacpp_q4_0_reference"]["source_commit"])
+    parity_prompts = list(parity["prompts"].values())
+    n_parity_prompts = len(parity_prompts)
+    parity_gen_tokens = int(parity_prompts[0]["gen_tokens"])
+    if not all(int(p["matching_tokens"]) == parity_gen_tokens for p in parity_prompts):
+        raise RuntimeError("Expected exact greedy match across all parity prompts")
 
     c_m1 = _git_short_commit_for_path("results/m1/summary.json", "3e1b3f6")
     c_m2 = _git_short_commit_for_path("results/m2_post_m3/summary.json", "c5b0459")
@@ -405,8 +422,8 @@ def _build_fig_c(
                 f"row_sum {m1_row_fp16['paired_diff_pct']:+.1f}% (fp16), {m1_row_bf16['paired_diff_pct']:+.1f}% (bf16)"
             ),
             "detail": (
-                f"Built .x lexer/parser/IR/diagnostics and body-only MSL emitter. "
-                f"Paired ABBA vec_add and FP32-acc row_sum vs native MLX verified under swap/thermal gates (commit {c_m1})."
+                f"Built .x lexer/parser/IR/diagnostics & body-only MSL emitter. Paired ABBA vec_add and "
+                f"FP32-acc row_sum (kernel time vs MLX, negative = faster) verified under swap/thermal gates (commit {c_m1})."
             ),
             "source": f"results/m1/summary.json ({c_m1})",
         },
@@ -432,8 +449,8 @@ def _build_fig_c(
             "badge": f"{c_m3} / 304a027",
             "metric": f"Autotuner hits {m3_fp32_pct:.1f}% (fp32) & {m3_fp16_pct:.1f}% (fp16) of grid opt",
             "detail": (
-                f"Added threadgroup SRAM tiling, barriers, and autotuner. Tuned fp32 softmax reaches "
-                f"{m3_fp32_bfu:.1f}% BFU ({m3_fp32_mlx_diff:+.1f}% vs MLX); added rank polymorphism [...]."
+                f"Added threadgroup SRAM tiling, barriers, autotuner, and rank polymorphism [...]. "
+                f"Tuned fp32 softmax reaches {m3_fp32_bfu:.1f}% BFU, {m3_fp32_mlx_diff:+.1f}% (kernel time vs MLX, negative = faster)."
             ),
             "source": f"results/m3/summary.json ({c_m3})",
         },
@@ -444,7 +461,7 @@ def _build_fig_c(
             "badge": f"{c_m4} / d66e2be",
             "metric": (
                 f"Peak {m4_fp16_peak:.2f} TF/s (fp16), {m4_bf16_peak:.2f} TF/s (bf16) | "
-                f"{m4_min_gap:.0f}-{m4_max_gap:.0f}% slower than MLX mx.matmul"
+                f"{m4_min_gap:.0f}\u2013{m4_max_gap:.0f}% slower than MLX mx.matmul at prefill (M=512/2048)"
             ),
             "detail": (
                 "Implemented 2D blocked tiles + Apple7 simdgroup_matrix 8x8 MMA. Explicitly labeled "
@@ -459,13 +476,13 @@ def _build_fig_c(
             "badge": f"{c_m5} + {c_e2e}",
             "metric": (
                 f"Per-op {m5_min_sp:.2f}x-{m5_max_sp:.2f}x ({m5_peak_tf:.2f} TF/s, {m5_peak_mfu:.1f}% MFU) | "
-                f"E2E {e2e_1k['speedup_x']['median']:.2f}x (1k), {e2e_8k['speedup_x']['median']:.2f}x (8k)"
+                f"E2E {e2e_1k['speedup_x']['median']:.2f}x (1k), {e2e_8k_speedup:.2f}x (8k)"
             ),
             "detail": (
-                f"Bit ops, nibble unpack, FP16-staged 4-bit QMM; 64/64 greedy parity. Lifts mlx-lm "
-                f"{e2e_1k['stock_tok_s']['median']:.1f}->{e2e_1k['patched_tok_s']['median']:.1f} (1k), "
+                f"Bit ops, nibble unpack, FP16-staged 4-bit QMM; same greedy tokens ({n_parity_prompts}\u00d7{parity_gen_tokens}, synthetic). "
+                f"Lifts mlx-lm {e2e_1k['stock_tok_s']['median']:.1f}->{e2e_1k_patched:.1f} (1k), "
                 f"{e2e_8k['stock_tok_s']['median']:.1f}->{e2e_8k_patched:.1f} tok/s (8k); "
-                f"llama.cpp Q4_0 still ~{llama_8k_ahead_pct:.0f}% ahead at 8k (not same-run, {llama_ref_commit})."
+                f"llama.cpp Q4_0 still {llama_8k_ahead_pct:.0f}-{llama_1k_ahead_pct:.0f}% ahead (1k-8k, not same-run)."
             ),
             "source": f"results/m5/summary.json ({c_m5}), parity.json ({c_parity}) & e2e_prefill.json ({c_e2e})",
         },
@@ -474,6 +491,7 @@ def _build_fig_c(
     return {
         "out": str(FIGS_DIR / "fig_c_milestone_timeline.png"),
         "data": {
+            "title": f"M0 Gap to M5: {e2e_8k_speedup:.2f}x over stock mlx-lm",
             "subtitle": "Apple M1 Pro (16-core Apple7 GPU, 16 GB UMA) — Qwen3.5-9B 4-bit trajectory",
             "stages": stages,
             "commits_footer": (
@@ -551,6 +569,7 @@ def _build_fig_d(m2: dict[str, Any]) -> dict[str, Any]:
 
     # Round x_max up to nearest 2000 with room for right-hand value labels
     x_max = float(math.ceil((max_tok + 1600) / 2000.0) * 2000.0)
+    median_task_ratio = float(statistics.median(float(r["ratio"]) for r in rows))
 
     kpis = [
         {
@@ -562,7 +581,7 @@ def _build_fig_d(m2: dict[str, Any]) -> dict[str, Any]:
         {
             "label": f"Output Tokens (T01-T{n_eval:02d})",
             "value": f"{ratio_all:.1f}x fewer",
-            "sub": f"{kl_out:,} KL vs {msl_out:,} raw MSL",
+            "sub": f"{kl_out:,} vs {msl_out:,} | median per task {median_task_ratio:.1f}x",
             "tone": "cobalt",
         },
         {
@@ -606,7 +625,8 @@ def _build_fig_d(m2: dict[str, Any]) -> dict[str, Any]:
             "extra_footer": (
                 f"Note: T03 passed only after rank polymorphism was added post-M2. "
                 f"Fresh tasks T07-T13 alone show a {ratio_fresh:.1f}x output-token difference "
-                f"({kl_fresh_out:,} vs {msl_fresh_out:,}; {kl_fresh_p3}/{n_fresh} pass@3 both arms). Model: {model_id}."
+                f"({kl_fresh_out:,} vs {msl_fresh_out:,}; {kl_fresh_p3}/{n_fresh} pass@3 both arms). "
+                f"Bit ops + nibble unpack landed in M5 (fig A); T14/T15 not yet re-evaluated."
             ),
             "thermal_disclosure": thermal_disc,
         },
@@ -645,7 +665,7 @@ def main() -> int:
 
     FIGS_DIR.mkdir(parents=True, exist_ok=True)
     spec = {
-        "fig_a": _build_fig_a(m5, m0),
+        "fig_a": _build_fig_a(m5, m0, e2e),
         "fig_b": _build_fig_b(e2e, parity, m0),
         "fig_c": _build_fig_c(m0, m1, m2, m3, m4, m5, parity, e2e),
         "fig_d": _build_fig_d(m2),

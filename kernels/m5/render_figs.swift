@@ -247,13 +247,13 @@ func renderFigA(_ data: [String: Any], outPath: String) throws {
     // Legend row
     let legY: CGFloat = 196
     fillRoundedRect(ctx, x: 56, y: legY, w: 18, h: 18, r: 4, fill: cCobalt)
-    drawText(ctx, "kernel-lang 4-bit QMM (M5)", x: 82, y: legY + 14, size: 16, color: cInk, bold: true)
+    drawText(ctx, "kernel-lang 4-bit QMM (M5)", x: 80, y: legY + 14, size: 14.5, color: cInk, bold: true)
 
-    fillRoundedRect(ctx, x: 344, y: legY, w: 18, h: 18, r: 4, fill: cSlateBar)
-    drawText(ctx, "Stock MLX 0.33.0 QMM", x: 370, y: legY + 14, size: 16, color: cInk, bold: false)
+    fillRoundedRect(ctx, x: 304, y: legY, w: 18, h: 18, r: 4, fill: cSlateBar)
+    drawText(ctx, data["baseline_legend"] as! String, x: 328, y: legY + 14, size: 14.5, color: cInk, bold: false)
 
-    fillRoundedRect(ctx, x: 590, y: legY, w: 18, h: 18, r: 4, fill: cAmberSoft, stroke: cAmber, lineWidth: 2.0, dashed: true)
-    drawText(ctx, "llama.cpp Q4_0 (M0 Step A, not same-run)", x: 616, y: legY + 14, size: 15.5, color: cInk, bold: false)
+    fillRoundedRect(ctx, x: 604, y: legY, w: 18, h: 18, r: 4, fill: cAmberSoft, stroke: cAmber, lineWidth: 2.0, dashed: true)
+    drawText(ctx, "llama.cpp Q4_0 (M0 Step A, not same-run)", x: 628, y: legY + 14, size: 14.5, color: cInk, bold: false)
 
     // Chart card
     let cardX: CGFloat = 56
@@ -384,13 +384,13 @@ func renderFigB(_ data: [String: Any], outPath: String) throws {
     // Legend row
     let legY: CGFloat = 196
     fillRoundedRect(ctx, x: 56, y: legY, w: 18, h: 18, r: 4, fill: cSlateBar)
-    drawText(ctx, "Stock mlx-lm 0.32.2 (Arm A)", x: 82, y: legY + 14, size: 15.5, color: cInk)
+    drawText(ctx, data["baseline_legend"] as! String, x: 80, y: legY + 14, size: 14.5, color: cInk)
 
-    fillRoundedRect(ctx, x: 356, y: legY, w: 18, h: 18, r: 4, fill: cCobalt)
-    drawText(ctx, "Patched kernel-lang (Arm B)", x: 382, y: legY + 14, size: 15.5, color: cInk, bold: true)
+    fillRoundedRect(ctx, x: 368, y: legY, w: 18, h: 18, r: 4, fill: cCobalt)
+    drawText(ctx, "Patched kernel-lang (Arm B)", x: 392, y: legY + 14, size: 14.5, color: cInk, bold: true)
 
-    fillRoundedRect(ctx, x: 660, y: legY, w: 18, h: 18, r: 4, fill: cAmberSoft, stroke: cAmber, lineWidth: 2.0, dashed: true)
-    drawText(ctx, "llama.cpp Q4_0 (not same-run)", x: 686, y: legY + 14, size: 15.5, color: cInk)
+    fillRoundedRect(ctx, x: 656, y: legY, w: 18, h: 18, r: 4, fill: cAmberSoft, stroke: cAmber, lineWidth: 2.0, dashed: true)
+    drawText(ctx, "llama.cpp Q4_0 (not same-run)", x: 680, y: legY + 14, size: 14.5, color: cInk)
 
     // Main chart card
     let cardX: CGFloat = 56
@@ -530,7 +530,7 @@ func renderFigC(_ data: [String: Any], outPath: String) throws {
     drawHeader(
         ctx,
         tag: "PROJECT TRAJECTORY",
-        title: "Milestone Timeline: M0 Gap to M5 Win",
+        title: data["title"] as! String,
         subtitle: data["subtitle"] as! String
     )
 
@@ -599,7 +599,7 @@ func renderFigC(_ data: [String: Any], outPath: String) throws {
 
         // Metric headline
         let metricStr = st["metric"] as! String
-        let metricSize: CGFloat = metricStr.count > 78 ? 13.4 : 14.5
+        let metricSize: CGFloat = metricStr.count > 90 ? 12.6 : (metricStr.count > 78 ? 13.4 : 14.5)
         drawText(ctx, metricStr, x: cardX + 22, y: cyCard + 58, size: metricSize, color: accent, bold: true, mono: true)
 
         // 2-to-3-line factual detail
