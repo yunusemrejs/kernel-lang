@@ -1,9 +1,10 @@
-"""Generate the 3 M5 publication-grade 1080x1350 PNG figures in results/m5/figs/.
+"""Generate the 4 M5 publication-grade 1080x1350 PNG figures in results/m5/figs/.
 
 Strict data hygiene:
   - Reads EVERY benchmark number programmatically from committed result JSON files:
       results/m0/reprofile.json
       results/m1/summary.json
+      results/m2_post_m3/summary.json
       results/m3/summary.json
       results/m4/summary.json
       results/m5/summary.json
@@ -264,6 +265,14 @@ def _build_fig_b(e2e: dict[str, Any], parity: dict[str, Any], m0: dict[str, Any]
         f"FP32-staged: {len(e2e['fp32_layers'])}/249 (in_proj_b)"
     )
 
+    m0_mlx_1k = float(m0["summary"]["runtimes"]["mlx_lm_4bit"]["regimes"]["prefill_1k"]["primary"]["median"])
+    r1k_stock_med = float(r1k["stock_tok_s"]["median"])
+    extra_footer = (
+        f"Note: Stock mlx-lm was re-measured in this run ({r1k_stock_med:.1f} at 1k vs "
+        f"{m0_mlx_1k:.1f} in M0 {llama_commit}); ABBA uses re-measured stock. "
+        f"llama.cpp Q4_0 ({llama_commit}) is not same-run."
+    )
+
     return {
         "out": str(FIGS_DIR / "fig_b_e2e_prefill_toks.png"),
         "data": {
@@ -277,6 +286,7 @@ def _build_fig_b(e2e: dict[str, Any], parity: dict[str, Any], m0: dict[str, Any]
             "parity_line_1": parity_line_1,
             "parity_line_2": parity_line_2,
             "commits_footer": f"Sources: results/m5/e2e_prefill.json ({e2e_commit}) | results/m5/parity.json ({parity_commit}) | results/m0/reprofile.json ({llama_commit})",
+            "extra_footer": extra_footer,
             "thermal_disclosure": e2e.get("thermal_gating_disclosure", THERMAL_DISCLOSURE),
         },
     }
@@ -285,6 +295,7 @@ def _build_fig_b(e2e: dict[str, Any], parity: dict[str, Any], m0: dict[str, Any]
 def _build_fig_c(
     m0: dict[str, Any],
     m1: dict[str, Any],
+    m2: dict[str, Any],
     m3: dict[str, Any],
     m4: dict[str, Any],
     m5: dict[str, Any],
@@ -298,14 +309,40 @@ def _build_fig_c(
     m0_mlx_8k = float(m0["summary"]["runtimes"]["mlx_lm_4bit"]["regimes"]["prefill_8k"]["primary"]["median"])
     m0_gap_1k = m0_llama_1k / m0_mlx_1k
     m0_gap_8k = m0_llama_8k / m0_mlx_8k
+    m0_q4_8k_shapes = m0["ops_llama"]["results"]["Q4_0"]["m8192"]["shapes"]
+    m0_ll_gate = float(m0_q4_8k_shapes["ffn_gate_up"]["tflops"]["median"])
+    m0_ll_qkv = float(m0_q4_8k_shapes["qkv_and_q_proj"]["tflops"]["median"])
+    m0_ll_sq = float(m0_q4_8k_shapes["hidden_square"]["tflops"]["median"])
+    m0_ll_down = float(m0_q4_8k_shapes["ffn_down"]["tflops"]["median"])
+    m0_ll_top_str = (
+        f"{m0_ll_gate:.2f}"
+        if (f"{m0_ll_gate:.2f}" == f"{m0_ll_qkv:.2f}" == f"{m0_ll_sq:.2f}")
+        else f"{min(m0_ll_gate, m0_ll_qkv, m0_ll_sq):.2f}-{max(m0_ll_gate, m0_ll_qkv, m0_ll_sq):.2f}"
+    )
     m0_llama_eff_tf = float(m0["ops_llama"]["results"]["Q4_0"]["m8192"]["weighted_32L_summary"]["effective_tflops"])
 
-    # M1 numbers from results/m1/summary.json
-    m1_checks_p = int(m1["correctness_summary"]["vec_add"]["passed"]) + int(m1["correctness_summary"]["row_sum"]["passed"])
-    m1_checks_t = int(m1["correctness_summary"]["vec_add"]["total"]) + int(m1["correctness_summary"]["row_sum"]["total"])
-    m1_best_bfu = max(float(b["kernel_lang_bfu_pct"]) for b in m1["benchmarks"])
-    m1_row_bf16 = next(b for b in m1["benchmarks"] if b["kernel"] == "row_sum" and b["dtype"] == "bf16")
+    # M1 numbers from results/m1/summary.json (omitting >100% BFU and 60/60 check count)
+    m1_vec_fp32 = next(b for b in m1["benchmarks"] if b["kernel"] == "vec_add" and b["dtype"] == "fp32")
     m1_vec_fp16 = next(b for b in m1["benchmarks"] if b["kernel"] == "vec_add" and b["dtype"] == "fp16")
+    m1_row_fp16 = next(b for b in m1["benchmarks"] if b["kernel"] == "row_sum" and b["dtype"] == "fp16")
+    m1_row_bf16 = next(b for b in m1["benchmarks"] if b["kernel"] == "row_sum" and b["dtype"] == "bf16")
+
+    # M2 numbers from results/m2_post_m3/summary.json
+    m2_n_eval = int(m2["arms"]["kernel_lang"]["tasks_evaluated"])
+    m2_n_def = len(m2["deferred_tasks"])
+    m2_n_total = m2_n_eval + m2_n_def
+    m2_kl_p3 = int(m2["arms"]["kernel_lang"]["full_pass3_count"])
+    m2_msl_p3 = int(m2["arms"]["mlx_metal_kernel_raw_msl"]["full_pass3_count"])
+    if m2_kl_p3 != m2_msl_p3:
+        m2_pass_str = f"{m2_kl_p3}/{m2_n_eval} KL vs {m2_msl_p3}/{m2_n_eval} MSL"
+    else:
+        m2_pass_str = f"{m2_kl_p3}/{m2_n_eval} both arms"
+    m2_kl_out = int(m2["arms"]["kernel_lang"]["output_tokens_total"])
+    m2_msl_out = int(m2["arms"]["mlx_metal_kernel_raw_msl"]["output_tokens_total"])
+    m2_ratio_all = m2_msl_out / m2_kl_out
+    m2_kl_out_fresh = int(m2["subsets"]["T07_T13"]["arms"]["kernel_lang"]["output_tokens_total"])
+    m2_msl_out_fresh = int(m2["subsets"]["T07_T13"]["arms"]["mlx_metal_kernel_raw_msl"]["output_tokens_total"])
+    m2_ratio_fresh = m2_msl_out_fresh / m2_kl_out_fresh
 
     # M3 numbers from results/m3/summary.json
     m3_fp32_pct = float(m3["cases"]["fp32"]["comparison"]["pct_of_grid_optimum"])
@@ -327,8 +364,12 @@ def _build_fig_c(
     m5_peak_mfu = max(float(r["kl_roofline"]["mfu_pct"]) for r in m5["abba_results"])
     e2e_1k = e2e["regimes"]["prefill_1k"]
     e2e_8k = e2e["regimes"]["prefill_8k"]
+    e2e_8k_patched = float(e2e_8k["patched_tok_s"]["median"])
+    llama_8k_ahead_pct = (m0_llama_8k - e2e_8k_patched) / e2e_8k_patched * 100.0
+    llama_ref_commit = str(e2e["llamacpp_q4_0_reference"]["source_commit"])
 
     c_m1 = _git_short_commit_for_path("results/m1/summary.json", "3e1b3f6")
+    c_m2 = _git_short_commit_for_path("results/m2_post_m3/summary.json", "c5b0459")
     c_m3 = _git_short_commit_for_path("results/m3/summary.json", "a14680c")
     c_m4 = _git_short_commit_for_path("results/m4/summary.json", "c6afa65")
     c_m5 = _git_short_commit_for_path("results/m5/summary.json", "edc5f6b")
@@ -343,9 +384,9 @@ def _build_fig_c(
             "badge": "12fa8dc / b3a9694",
             "metric": f"llama.cpp Q4_0 leads mlx-lm by {m0_gap_1k:.2f}x (1k) and {m0_gap_8k:.2f}x (8k)",
             "detail": (
-                f"Qwen3.5-9B prefill: {m0_llama_1k:.1f} vs {m0_mlx_1k:.1f} tok/s (1k), "
-                f"{m0_llama_8k:.1f} vs {m0_mlx_8k:.1f} tok/s (8k). Matched 8k per-op Q4_0 reaches "
-                f"{m0_llama_eff_tf:.2f} TF/s; froze ABI to mlx_metal_kernel targeting 4-bit QMM."
+                f"Qwen3.5-9B prefill: {m0_llama_1k:.1f} vs {m0_mlx_1k:.1f} (1k), "
+                f"{m0_llama_8k:.1f} vs {m0_mlx_8k:.1f} tok/s (8k). 8k Q4_0 per-op: {m0_ll_top_str} TF/s "
+                f"(gate_up/qkv/4096^2), {m0_ll_down:.2f} (ffn_down), {m0_llama_eff_tf:.2f} TF/s 32L-weighted avg (results/m0/reprofile.json)."
             ),
             "source": "results/m0/reprofile.json (12fa8dc, b3a9694)",
         },
@@ -354,13 +395,30 @@ def _build_fig_c(
             "tone": "green",
             "title": "Compiler Core, MSL Codegen & Memory Roofline",
             "badge": f"573eed7 / {c_m1}",
-            "metric": f"{m1_checks_p}/{m1_checks_t} checks PASS | peak {m1_best_bfu:.1f}% BFU | row_sum bf16 {m1_row_bf16['paired_diff_pct']:+.1f}%",
+            "metric": (
+                f"vec_add {m1_vec_fp32['paired_diff_pct']:+.1f}% (fp32), {m1_vec_fp16['paired_diff_pct']:+.1f}% (fp16) | "
+                f"row_sum {m1_row_fp16['paired_diff_pct']:+.1f}% (fp16), {m1_row_bf16['paired_diff_pct']:+.1f}% (bf16)"
+            ),
             "detail": (
                 f"Built .x lexer/parser/IR/diagnostics and body-only MSL emitter. "
-                f"vec_add fp16 ({m1_vec_fp16['paired_diff_pct']:+.1f}% vs MLX) and row_sum bf16 "
-                f"({m1_row_bf16['paired_diff_pct']:+.1f}% vs native mx.sum) verified under swap/thermal gates."
+                f"Paired ABBA vec_add and FP32-acc row_sum vs native MLX verified under swap/thermal gates (commit {c_m1})."
             ),
             "source": f"results/m1/summary.json ({c_m1})",
+        },
+        {
+            "code": "M2",
+            "tone": "partial",
+            "title": f"Authoring Eval — PARTIAL {m2_n_eval}/{m2_n_total}",
+            "badge": f"post-M3 / {c_m2}",
+            "metric": (
+                f"Full pass@3: {m2_pass_str} | {m2_ratio_all:.1f}x fewer output tok ({m2_kl_out:,} vs {m2_msl_out:,})"
+            ),
+            "detail": (
+                f"Post-M3 eval ({c_m2}, {m2_n_eval} expressible tasks; {m2_n_def} deferred): "
+                f"{m2_ratio_fresh:.1f}x fewer output tokens on fresh T07-T13 ({m2_kl_out_fresh:,} vs {m2_msl_out_fresh:,}); "
+                f"equal full pass@3 vs raw MSL."
+            ),
+            "source": f"results/m2_post_m3/summary.json ({c_m2})",
         },
         {
             "code": "M3",
@@ -379,10 +437,13 @@ def _build_fig_c(
             "tone": "neutral",
             "title": "Dense FP16/BF16 MMA GEMM (Honest Gap Label)",
             "badge": f"{c_m4} / d66e2be",
-            "metric": f"Peak {m4_fp16_peak:.2f} TF/s (fp16), {m4_bf16_peak:.2f} TF/s (bf16) | {m4_min_gap:+.1f}% to {m4_max_gap:+.1f}% vs MLX",
+            "metric": (
+                f"Peak {m4_fp16_peak:.2f} TF/s (fp16), {m4_bf16_peak:.2f} TF/s (bf16) | "
+                f"{m4_min_gap:.0f}-{m4_max_gap:.0f}% slower than MLX mx.matmul"
+            ),
             "detail": (
-                f"Implemented 2D blocked tiles + Apple7 simdgroup_matrix 8x8 MMA. Explicitly labeled "
-                f"slower than dense mx.matmul, proving Apple7 simdgroup_bfloat8x8 spill cliff & setting up M5."
+                "Implemented 2D blocked tiles + Apple7 simdgroup_matrix 8x8 MMA. Explicitly labeled "
+                "slower than dense mx.matmul; observed Apple7 simdgroup_bfloat8x8 spill cliff & set up M5."
             ),
             "source": f"results/m4/summary.json ({c_m4})",
         },
@@ -396,9 +457,10 @@ def _build_fig_c(
                 f"E2E {e2e_1k['speedup_x']['median']:.2f}x (1k), {e2e_8k['speedup_x']['median']:.2f}x (8k)"
             ),
             "detail": (
-                f"Added bit ops, nibble unpack, and FP16-staged 4-bit QMM. Runtime monkeypatch passes "
-                f"64/64 greedy parity (short/1k/8k) & lifts mlx-lm prefill {e2e_1k['stock_tok_s']['median']:.1f}->{e2e_1k['patched_tok_s']['median']:.1f} (1k) "
-                f"and {e2e_8k['stock_tok_s']['median']:.1f}->{e2e_8k['patched_tok_s']['median']:.1f} tok/s (8k)."
+                f"Bit ops, nibble unpack, FP16-staged 4-bit QMM; 64/64 greedy parity. Lifts mlx-lm "
+                f"{e2e_1k['stock_tok_s']['median']:.1f}->{e2e_1k['patched_tok_s']['median']:.1f} (1k), "
+                f"{e2e_8k['stock_tok_s']['median']:.1f}->{e2e_8k_patched:.1f} tok/s (8k); "
+                f"llama.cpp Q4_0 still ~{llama_8k_ahead_pct:.0f}% ahead at 8k (not same-run, {llama_ref_commit})."
             ),
             "source": f"results/m5/summary.json ({c_m5}), parity.json ({c_parity}) & e2e_prefill.json ({c_e2e})",
         },
@@ -409,8 +471,130 @@ def _build_fig_c(
         "data": {
             "subtitle": "Apple M1 Pro (16-core Apple7 GPU, 16 GB UMA) — Qwen3.5-9B 4-bit trajectory",
             "stages": stages,
-            "commits_footer": f"Commits: M0(12fa8dc,b3a9694) M1({c_m1}) M3({c_m3}) M4({c_m4}) M5({c_m5},{c_parity},{c_e2e})",
+            "commits_footer": (
+                f"Commits: M0(12fa8dc,b3a9694) M1({c_m1}) M2({c_m2}) "
+                f"M3({c_m3}) M4({c_m4}) M5({c_m5},{c_parity},{c_e2e})"
+            ),
             "thermal_disclosure": e2e.get("thermal_gating_disclosure", THERMAL_DISCLOSURE),
+        },
+    }
+
+
+def _build_fig_d(m2: dict[str, Any]) -> dict[str, Any]:
+    c_m2 = _git_short_commit_for_path("results/m2_post_m3/summary.json", "c5b0459")
+    compiler_sha = str(m2.get("git_commit", ""))[:7] or "304a027"
+    prereg_ver = str(m2.get("preregistration_version", "1.1"))
+    model_id = str(m2.get("model_id", ""))
+
+    kl_arm = m2["arms"]["kernel_lang"]
+    msl_arm = m2["arms"]["mlx_metal_kernel_raw_msl"]
+    n_eval = int(kl_arm["tasks_evaluated"])
+    n_def = len(m2["deferred_tasks"])
+    n_total = n_eval + n_def
+
+    kl_p3 = int(kl_arm["full_pass3_count"])
+    msl_p3 = int(msl_arm["full_pass3_count"])
+    kl_p1 = int(kl_arm["full_pass1_count"])
+    msl_p1 = int(msl_arm["full_pass1_count"])
+
+    kl_out = int(kl_arm["output_tokens_total"])
+    msl_out = int(msl_arm["output_tokens_total"])
+    ratio_all = msl_out / kl_out
+
+    sub_fresh = m2["subsets"]["T07_T13"]["arms"]
+    kl_fresh_out = int(sub_fresh["kernel_lang"]["output_tokens_total"])
+    msl_fresh_out = int(sub_fresh["mlx_metal_kernel_raw_msl"]["output_tokens_total"])
+    kl_fresh_p3 = int(sub_fresh["kernel_lang"]["full_pass3_count"])
+    msl_fresh_p3 = int(sub_fresh["mlx_metal_kernel_raw_msl"]["full_pass3_count"])
+    n_fresh = int(sub_fresh["kernel_lang"]["tasks_evaluated"])
+    ratio_fresh = msl_fresh_out / kl_fresh_out
+
+    sub_a_ids = set(m2["subsets"]["T01_T06"]["task_ids"])
+
+    # Index per-task records by (task_id, arm)
+    by_task: dict[tuple[str, str], dict[str, Any]] = {}
+    task_order: list[str] = []
+    for rec in m2["per_task_records"]:
+        tid = str(rec["task_id"])
+        arm = str(rec["arm"])
+        by_task[(tid, arm)] = rec
+        if tid not in task_order:
+            task_order.append(tid)
+
+    rows: list[dict[str, Any]] = []
+    max_tok = 0
+    for tid in task_order:
+        rk = by_task[(tid, "kernel_lang")]
+        rm = by_task[(tid, "mlx_metal_kernel_raw_msl")]
+        kt = int(rk["output_tokens"])
+        mt = int(rm["output_tokens"])
+        max_tok = max(max_tok, kt, mt)
+        rows.append(
+            {
+                "task_id": tid,
+                "task_name": str(rk["task_name"]),
+                "subset": "A" if tid in sub_a_ids else "B",
+                "kl_tokens": kt,
+                "msl_tokens": mt,
+                "ratio": mt / kt if kt > 0 else 0.0,
+                "kl_pass3": bool(rk["full_pass3"]),
+                "msl_pass3": bool(rm["full_pass3"]),
+                "kl_attempts": int(rk["attempts_used"]),
+                "msl_attempts": int(rm["attempts_used"]),
+            }
+        )
+
+    # Round x_max up to nearest 2000 with room for right-hand value labels
+    x_max = float(math.ceil((max_tok + 1600) / 2000.0) * 2000.0)
+
+    kpis = [
+        {
+            "label": f"Full pass@3 (T01-T{n_eval:02d})",
+            "value": f"{kl_p3}/{n_eval} both arms",
+            "sub": f"pass@1: {kl_p1}/{n_eval} KL vs {msl_p1}/{n_eval} raw MSL",
+            "tone": "emerald",
+        },
+        {
+            "label": f"Output Tokens (T01-T{n_eval:02d})",
+            "value": f"{ratio_all:.1f}x fewer",
+            "sub": f"{kl_out:,} KL vs {msl_out:,} raw MSL",
+            "tone": "cobalt",
+        },
+        {
+            "label": "Fresh Tasks (T07-T13)",
+            "value": f"{ratio_fresh:.1f}x fewer",
+            "sub": f"{kl_fresh_out:,} vs {msl_fresh_out:,} | {kl_fresh_p3}/{n_fresh} vs {msl_fresh_p3}/{n_fresh} pass@3",
+            "tone": "teal",
+        },
+    ]
+
+    summary_line_1 = (
+        f"TOTAL (T01-T{n_eval:02d}): kernel-lang {kl_out:,} tok ({kl_p3}/{n_eval} pass@3) vs "
+        f"raw MSL {msl_out:,} tok ({msl_p3}/{n_eval} pass@3) — {ratio_all:.1f}x fewer output tokens"
+    )
+    summary_line_2 = (
+        f"FRESH (T07-T13): {kl_fresh_out:,} vs {msl_fresh_out:,} ({ratio_fresh:.1f}x fewer) | "
+        f"PARTIAL {n_eval}/{n_total}: {n_def} tasks (T14-T20) deferred | Model: {model_id}"
+    )
+
+    thermal_disc = str(m2.get("thermal_gating", {}).get("disclosure", THERMAL_DISCLOSURE))
+
+    return {
+        "out": str(FIGS_DIR / "fig_d_m2_eval.png"),
+        "data": {
+            "tag": f"M2 EVAL · PARTIAL {n_eval}/{n_total}",
+            "subtitle": f"Post-M3 authoring eval ({n_eval} expressible tasks, T01-T13) — kernel-lang vs raw Metal (MSL)",
+            "x_max": x_max,
+            "kpis": kpis,
+            "rows": rows,
+            "summary_line_1": summary_line_1,
+            "summary_line_2": summary_line_2,
+            "commits_footer": f"Source: results/m2_post_m3/summary.json ({c_m2}) | Compiler: {compiler_sha} | Prereg v{prereg_ver}",
+            "extra_footer": (
+                f"PARTIAL {n_eval}/{n_total}: T14-T20 deferred at M3. Both arms ran identical model ({model_id}), "
+                f"doc-parity (+-5% gate PASS), and 3-attempt budget."
+            ),
+            "thermal_disclosure": thermal_disc,
         },
     }
 
@@ -438,6 +622,7 @@ def _verify_png_dimensions(paths: list[Path], expected_w: int = 1080, expected_h
 def main() -> int:
     m0 = _load_json("results/m0/reprofile.json")
     m1 = _load_json("results/m1/summary.json")
+    m2 = _load_json("results/m2_post_m3/summary.json")
     m3 = _load_json("results/m3/summary.json")
     m4 = _load_json("results/m4/summary.json")
     m5 = _load_json("results/m5/summary.json")
@@ -448,7 +633,8 @@ def main() -> int:
     spec = {
         "fig_a": _build_fig_a(m5, m0),
         "fig_b": _build_fig_b(e2e, parity, m0),
-        "fig_c": _build_fig_c(m0, m1, m3, m4, m5, parity, e2e),
+        "fig_c": _build_fig_c(m0, m1, m2, m3, m4, m5, parity, e2e),
+        "fig_d": _build_fig_d(m2),
     }
 
     proc = subprocess.run(
@@ -467,6 +653,7 @@ def main() -> int:
         FIGS_DIR / "fig_a_per_op_tflops.png",
         FIGS_DIR / "fig_b_e2e_prefill_toks.png",
         FIGS_DIR / "fig_c_milestone_timeline.png",
+        FIGS_DIR / "fig_d_m2_eval.png",
     ]
     _verify_png_dimensions(paths)
     return 0

@@ -43,6 +43,8 @@ let cEmerald = RGB(0x047857)
 let cEmeraldSoft = RGB(0xD1FAE5)
 let cRed = RGB(0xB91C1C)
 let cRedSoft = RGB(0xFEE2E2)
+let cTeal = RGB(0x0F766E)
+let cTealSoft = RGB(0xCCFBF1)
 
 func makeContext() -> CGContext {
     let cs = CGColorSpaceCreateDeviceRGB()
@@ -201,26 +203,33 @@ func drawWrappedText(_ ctx: CGContext, _ text: String, x: CGFloat, y: CGFloat, m
 func drawHeader(_ ctx: CGContext, tag: String, title: String, subtitle: String) {
     // Top accent rule
     fillRoundedRect(ctx, x: 0, y: 0, w: W, h: 10, r: 0, fill: cCobalt)
-    // Eyebrow pill
-    fillRoundedRect(ctx, x: 56, y: 38, w: 230, h: 30, r: 15, fill: cCobaltSoft)
-    drawText(ctx, tag, x: 171, y: 58, size: 13.5, color: cCobalt, bold: true, mono: true, align: .center)
+    // Eyebrow pill (auto-sized to tag text so wider tags never clip)
+    let pillW: CGFloat = max(230, CGFloat(tag.count) * 9.0 + 36)
+    fillRoundedRect(ctx, x: 56, y: 38, w: pillW, h: 30, r: 15, fill: cCobaltSoft)
+    drawText(ctx, tag, x: 56 + pillW / 2.0, y: 58, size: 13.5, color: cCobalt, bold: true, mono: true, align: .center)
     // Title & subtitle
     drawText(ctx, title, x: 56, y: 112, size: 34, color: cInk, bold: true)
     drawText(ctx, subtitle, x: 56, y: 146, size: 18, color: cSub)
     drawLine(ctx, x1: 56, y1: 168, x2: W - 56, y2: 168, color: cGrid, width: 1.5)
 }
 
-func drawFooter(_ ctx: CGContext, commitsLine: String, thermalLine: String, extraLine: String? = nil) {
-    let topY: CGFloat = 1236
+func drawFooter(_ ctx: CGContext, commitsLine: String, thermalLine: String, extraLine: String? = nil, wrapExtra: Bool = false) {
+    let topY: CGFloat = wrapExtra ? 1230 : 1236
     drawLine(ctx, x1: 56, y1: topY, x2: W - 56, y2: topY, color: cGrid, width: 1.5)
-    var y = topY + 26
-    drawText(ctx, commitsLine, x: 56, y: y, size: 13.5, color: cInk, bold: true, mono: true)
-    y += 22
+    var y = topY + 24
+    let commitSize: CGFloat = commitsLine.count > 95 ? 12.2 : 13.5
+    drawText(ctx, commitsLine, x: 56, y: y, size: commitSize, color: cInk, bold: true, mono: true)
+    y += 21
     if let extra = extraLine {
-        drawText(ctx, extra, x: 56, y: y, size: 13.0, color: cSub)
-        y += 20
+        if wrapExtra {
+            y = drawWrappedText(ctx, extra, x: 56, y: y, maxWidth: W - 112, size: 12.2, lineHeight: 16.5, color: cSub)
+            y += 2
+        } else {
+            drawText(ctx, extra, x: 56, y: y, size: 13.0, color: cSub)
+            y += 20
+        }
     }
-    _ = drawWrappedText(ctx, thermalLine, x: 56, y: y, maxWidth: W - 112, size: 12.5, lineHeight: 17, color: cMuted)
+    _ = drawWrappedText(ctx, thermalLine, x: 56, y: y, maxWidth: W - 112, size: 12.0, lineHeight: 16.0, color: cMuted)
 }
 
 // =========================================================================
@@ -507,13 +516,14 @@ func renderFigB(_ data: [String: Any], outPath: String) throws {
         ctx,
         commitsLine: data["commits_footer"] as! String,
         thermalLine: data["thermal_disclosure"] as! String,
-        extraLine: "llama.cpp Q4_0 reference from results/m0/reprofile.json (commit 12fa8dc) is explicitly NOT same-run; ABBA pairs compare stock vs patched mlx-lm."
+        extraLine: data["extra_footer"] as! String,
+        wrapExtra: true
     )
     try savePNG(ctx, to: outPath)
 }
 
 // =========================================================================
-// FIGURE C: Milestone Timeline (M0 -> M1 -> M3 -> M4 -> M5)
+// FIGURE C: Milestone Timeline (M0 -> M1 -> M2 -> M3 -> M4 -> M5)
 // =========================================================================
 func renderFigC(_ data: [String: Any], outPath: String) throws {
     let ctx = makeContext()
@@ -525,12 +535,12 @@ func renderFigC(_ data: [String: Any], outPath: String) throws {
     )
 
     let stages = data["stages"] as! [[String: Any]]
-    let spineX: CGFloat = 112
-    let cardX: CGFloat = 166
+    let spineX: CGFloat = 108
+    let cardX: CGFloat = 158
     let cardW: CGFloat = W - cardX - 56
-    let startY: CGFloat = 200
-    let cardH: CGFloat = 184
-    let gapY: CGFloat = 22
+    let startY: CGFloat = 186
+    let cardH: CGFloat = 158
+    let gapY: CGFloat = 16
 
     // Vertical timeline spine
     let firstCY = startY + cardH / 2.0
@@ -550,16 +560,18 @@ func renderFigC(_ data: [String: Any], outPath: String) throws {
             accent = cCobalt; pillBg = cCobaltSoft
         case "green":
             accent = cEmerald; pillBg = cEmeraldSoft
+        case "partial":
+            accent = cTeal; pillBg = cTealSoft
         default:
             accent = cSlate; pillBg = RGB(0xF1F5F9)
         }
 
         // Node circle on spine
-        drawCircle(ctx, cx: spineX, y: midY, r: 28, fill: accent, stroke: cBg, lineWidth: 4.0)
-        drawText(ctx, st["code"] as! String, x: spineX, y: midY + 6, size: 17, color: RGB(0xFFFFFF), bold: true, mono: true, align: .center)
+        drawCircle(ctx, cx: spineX, y: midY, r: 25, fill: accent, stroke: cBg, lineWidth: 3.5)
+        drawText(ctx, st["code"] as! String, x: spineX, y: midY + 6, size: 16, color: RGB(0xFFFFFF), bold: true, mono: true, align: .center)
 
         // Connector tick
-        drawLine(ctx, x1: spineX + 28, y1: midY, x2: cardX, y2: midY, color: cBorder, width: 2.5)
+        drawLine(ctx, x1: spineX + 25, y1: midY, x2: cardX, y2: midY, color: cBorder, width: 2.5)
 
         // Milestone card
         let isHighlight = (tone == "win")
@@ -569,30 +581,32 @@ func renderFigC(_ data: [String: Any], outPath: String) throws {
             y: cyCard,
             w: cardW,
             h: cardH,
-            r: 14,
+            r: 13,
             fill: cCard,
             stroke: isHighlight ? cCobalt : cBorder,
             lineWidth: isHighlight ? 2.5 : 1.2
         )
         // Left accent stripe
-        fillRoundedRect(ctx, x: cardX, y: cyCard + 12, w: 6, h: cardH - 24, r: 3, fill: accent)
+        fillRoundedRect(ctx, x: cardX, y: cyCard + 10, w: 6, h: cardH - 20, r: 3, fill: accent)
 
         // Title + commit pill
-        drawText(ctx, st["title"] as! String, x: cardX + 24, y: cyCard + 36, size: 20, color: cInk, bold: true)
+        drawText(ctx, st["title"] as! String, x: cardX + 22, y: cyCard + 30, size: 18.5, color: cInk, bold: true)
 
         let badge = st["badge"] as! String
-        let badgeW: CGFloat = max(130, CGFloat(badge.count) * 8.4 + 26)
-        fillRoundedRect(ctx, x: cardX + cardW - badgeW - 18, y: cyCard + 14, w: badgeW, h: 28, r: 14, fill: pillBg)
-        drawText(ctx, badge, x: cardX + cardW - badgeW / 2.0 - 18, y: cyCard + 33, size: 12.5, color: accent, bold: true, mono: true, align: .center)
+        let badgeW: CGFloat = max(130, CGFloat(badge.count) * 8.2 + 24)
+        fillRoundedRect(ctx, x: cardX + cardW - badgeW - 16, y: cyCard + 11, w: badgeW, h: 25, r: 12.5, fill: pillBg)
+        drawText(ctx, badge, x: cardX + cardW - badgeW / 2.0 - 16, y: cyCard + 28, size: 12.0, color: accent, bold: true, mono: true, align: .center)
 
         // Metric headline
-        drawText(ctx, st["metric"] as! String, x: cardX + 24, y: cyCard + 72, size: 16.5, color: accent, bold: true, mono: true)
+        let metricStr = st["metric"] as! String
+        let metricSize: CGFloat = metricStr.count > 78 ? 13.4 : 14.5
+        drawText(ctx, metricStr, x: cardX + 22, y: cyCard + 58, size: metricSize, color: accent, bold: true, mono: true)
 
-        // 2-line factual detail
-        _ = drawWrappedText(ctx, st["detail"] as! String, x: cardX + 24, y: cyCard + 102, maxWidth: cardW - 44, size: 14.5, lineHeight: 21, color: cSub)
+        // 2-to-3-line factual detail
+        _ = drawWrappedText(ctx, st["detail"] as! String, x: cardX + 22, y: cyCard + 82, maxWidth: cardW - 40, size: 13.5, lineHeight: 18.5, color: cSub)
 
         // Source commit & file
-        drawText(ctx, st["source"] as! String, x: cardX + 24, y: cyCard + cardH - 16, size: 12.5, color: cMuted, mono: true)
+        drawText(ctx, st["source"] as! String, x: cardX + 22, y: cyCard + cardH - 13, size: 11.8, color: cMuted, mono: true)
     }
 
     drawFooter(
@@ -600,6 +614,190 @@ func renderFigC(_ data: [String: Any], outPath: String) throws {
         commitsLine: data["commits_footer"] as! String,
         thermalLine: data["thermal_disclosure"] as! String,
         extraLine: "All milestone metrics loaded programmatically from committed JSON files in results/m0..m5/ (zero hardcoded numbers)."
+    )
+    try savePNG(ctx, to: outPath)
+}
+
+// =========================================================================
+// FIGURE D: Post-M3 M2 Authoring Eval (T01-T13, PARTIAL 13/20)
+// =========================================================================
+func formatInt(_ n: Int) -> String {
+    let nf = NumberFormatter()
+    nf.locale = Locale(identifier: "en_US_POSIX")
+    nf.numberStyle = .decimal
+    nf.groupingSeparator = ","
+    nf.usesGroupingSeparator = true
+    return nf.string(from: NSNumber(value: n)) ?? "\(n)"
+}
+
+func renderFigD(_ data: [String: Any], outPath: String) throws {
+    let ctx = makeContext()
+    drawHeader(
+        ctx,
+        tag: data["tag"] as! String,
+        title: "M2 Authoring Eval: Output Tokens & pass@3",
+        subtitle: data["subtitle"] as! String
+    )
+
+    // Top KPI summary strip (3 cards)
+    let kpis = data["kpis"] as! [[String: Any]]
+    let kpiY: CGFloat = 186
+    let kpiH: CGFloat = 92
+    let kpiGap: CGFloat = 16
+    let kpiW: CGFloat = (W - 112 - 2 * kpiGap) / 3.0
+    for (i, kpi) in kpis.enumerated() {
+        let kx = 56 + CGFloat(i) * (kpiW + kpiGap)
+        let tone = kpi["tone"] as! String
+        let accent: RGB
+        switch tone {
+        case "emerald": accent = cEmerald
+        case "cobalt": accent = cCobalt
+        default: accent = cTeal
+        }
+        fillRoundedRect(ctx, x: kx, y: kpiY, w: kpiW, h: kpiH, r: 12, fill: cCard, stroke: cBorder, lineWidth: 1.2)
+        fillRoundedRect(ctx, x: kx, y: kpiY + 10, w: 5, h: kpiH - 20, r: 2.5, fill: accent)
+        drawText(ctx, kpi["label"] as! String, x: kx + 18, y: kpiY + 26, size: 13.0, color: cMuted, bold: true)
+        drawText(ctx, kpi["value"] as! String, x: kx + 18, y: kpiY + 56, size: 22.0, color: accent, bold: true, mono: true)
+        drawText(ctx, kpi["sub"] as! String, x: kx + 18, y: kpiY + 78, size: 11.8, color: cSub)
+    }
+
+    // Legend row
+    let legY: CGFloat = 294
+    fillRoundedRect(ctx, x: 56, y: legY, w: 18, h: 14, r: 3, fill: cCobalt)
+    drawText(ctx, "kernel-lang (output tokens)", x: 82, y: legY + 12, size: 14.5, color: cInk, bold: true)
+
+    fillRoundedRect(ctx, x: 320, y: legY, w: 18, h: 14, r: 3, fill: cSlateBar)
+    drawText(ctx, "mlx_metal_kernel raw MSL", x: 346, y: legY + 12, size: 14.5, color: cInk)
+
+    fillRoundedRect(ctx, x: 584, y: legY - 2, w: 54, h: 18, r: 9, fill: cEmeraldSoft)
+    drawText(ctx, "PASS", x: 611, y: legY + 11.5, size: 11.0, color: cEmerald, bold: true, mono: true, align: .center)
+    drawText(ctx, "Full pass@3", x: 646, y: legY + 12, size: 13.5, color: cSub)
+
+    fillRoundedRect(ctx, x: 752, y: legY - 2, w: 54, h: 18, r: 9, fill: cRedSoft)
+    drawText(ctx, "FAIL", x: 779, y: legY + 11.5, size: 11.0, color: cRed, bold: true, mono: true, align: .center)
+    drawText(ctx, "Failed @3 (attempts shown)", x: 814, y: legY + 12, size: 13.5, color: cSub)
+
+    // Main chart/table card
+    let cardX: CGFloat = 56
+    let cardY: CGFloat = 324
+    let cardW: CGFloat = W - 112
+    let cardH: CGFloat = 886
+    fillRoundedRect(ctx, x: cardX, y: cardY, w: cardW, h: cardH, r: 16, fill: cCard, stroke: cBorder, lineWidth: 1.2)
+
+    let plotL: CGFloat = 306
+    let plotR: CGFloat = 716
+    let plotW: CGFloat = plotR - plotL
+    let xMax: CGFloat = CGFloat(data["x_max"] as! Double)
+    func xOf(_ v: CGFloat) -> CGFloat { plotL + (v / xMax) * plotW }
+
+    let ratioX: CGFloat = 778
+    let klStatusX: CGFloat = 862
+    let mslStatusX: CGFloat = 954
+
+    // Column headers
+    let hdrY: CGFloat = cardY + 34
+    drawText(ctx, "Task (T01-T13)", x: cardX + 20, y: hdrY, size: 13.5, color: cMuted, bold: true)
+    drawText(ctx, "Output Tokens (lower is more concise)", x: plotL, y: hdrY, size: 13.5, color: cMuted, bold: true)
+    drawText(ctx, "MSL/KL", x: ratioX, y: hdrY, size: 13.0, color: cMuted, bold: true, align: .center)
+    drawText(ctx, "KL @3", x: klStatusX, y: hdrY, size: 13.0, color: cCobalt, bold: true, align: .center)
+    drawText(ctx, "MSL @3", x: mslStatusX, y: hdrY, size: 13.0, color: cSub, bold: true, align: .center)
+    drawLine(ctx, x1: cardX + 18, y1: hdrY + 12, x2: cardX + cardW - 18, y2: hdrY + 12, color: cGrid, width: 1.2)
+
+    let rows = data["rows"] as! [[String: Any]]
+    let rowH: CGFloat = 48.0
+    let bannerH: CGFloat = 25.0
+    let plotTopY: CGFloat = hdrY + 20
+    let plotBotY: CGFloat = plotTopY + bannerH * 2 + CGFloat(rows.count) * rowH + 6
+
+    // Vertical gridlines in bar region
+    var tick: CGFloat = 0
+    while tick <= xMax + 0.1 {
+        let tx = xOf(tick)
+        drawLine(ctx, x1: tx, y1: plotTopY, x2: tx, y2: plotBotY, color: cGrid, width: 1.0)
+        let lbl = tick == 0 ? "0" : String(format: "%.0fk", tick / 1000.0)
+        drawText(ctx, lbl, x: tx, y: plotBotY + 20, size: 12.5, color: cMuted, mono: true, align: .center)
+        tick += 2000.0
+    }
+    drawText(ctx, "Total output tokens across attempts (agy stream-json result.usage)", x: (plotL + plotR) / 2.0, y: plotBotY + 40, size: 13.0, color: cSub, bold: true, align: .center)
+
+    var curY = plotTopY
+    var currentSubset = ""
+    for (idx, row) in rows.enumerated() {
+        let subset = row["subset"] as! String
+        if subset != currentSubset {
+            currentSubset = subset
+            let bannerText = (subset == "A")
+                ? "SUBSET A: T01-T06 (Re-run on M3 Compiler)"
+                : "SUBSET B: T07-T13 (Fresh Post-M3 Tasks)"
+            fillRoundedRect(ctx, x: cardX + 18, y: curY + 2, w: cardW - 36, h: bannerH - 4, r: 5, fill: RGB(0xF1F5F9))
+            drawText(ctx, bannerText, x: cardX + 28, y: curY + 17, size: 11.5, color: cSub, bold: true, mono: true)
+            curY += bannerH
+        }
+
+        let tid = row["task_id"] as! String
+        let tname = row["task_name"] as! String
+        let kt = row["kl_tokens"] as! Int
+        let mt = row["msl_tokens"] as! Int
+        let ratio = row["ratio"] as! Double
+        let klPass = row["kl_pass3"] as! Bool
+        let mslPass = row["msl_pass3"] as! Bool
+        let klAtt = row["kl_attempts"] as! Int
+        let mslAtt = row["msl_attempts"] as! Int
+
+        // Task label on left
+        let midY = curY + rowH / 2.0
+        drawText(ctx, tid, x: cardX + 20, y: midY + 4, size: 13.0, color: cCobalt, bold: true, mono: true)
+        drawText(ctx, tname, x: cardX + 54, y: midY + 4, size: 12.8, color: cInk, bold: false)
+
+        // Paired horizontal bars
+        let barH: CGFloat = 14.0
+        let barGap: CGFloat = 3.0
+        let b1Y = curY + (rowH - (2 * barH + barGap)) / 2.0
+        let b2Y = b1Y + barH + barGap
+
+        let w1 = max(3.0, xOf(CGFloat(kt)) - plotL)
+        let w2 = max(3.0, xOf(CGFloat(mt)) - plotL)
+        fillRoundedRect(ctx, x: plotL, y: b1Y, w: w1, h: barH, r: 3, fill: cCobalt)
+        drawText(ctx, formatInt(kt), x: plotL + w1 + 6, y: b1Y + 11.0, size: 11.5, color: cCobalt, bold: true, mono: true)
+
+        fillRoundedRect(ctx, x: plotL, y: b2Y, w: w2, h: barH, r: 3, fill: cSlateBar)
+        drawText(ctx, formatInt(mt), x: plotL + w2 + 6, y: b2Y + 11.0, size: 11.5, color: cSub, mono: true)
+
+        // Ratio column
+        drawText(ctx, String(format: "%.1fx", ratio), x: ratioX, y: midY + 4, size: 12.8, color: cInk, bold: true, mono: true, align: .center)
+
+        // KL pass@3 pill
+        let pillW: CGFloat = 76
+        let pillH: CGFloat = 22
+        let pillY = midY - pillH / 2.0
+        fillRoundedRect(ctx, x: klStatusX - pillW / 2.0, y: pillY, w: pillW, h: pillH, r: 11, fill: klPass ? cEmeraldSoft : cRedSoft)
+        drawText(ctx, klPass ? "PASS(\(klAtt))" : "FAIL(\(klAtt))", x: klStatusX, y: midY + 4, size: 11.2, color: klPass ? cEmerald : cRed, bold: true, mono: true, align: .center)
+
+        // MSL pass@3 pill
+        fillRoundedRect(ctx, x: mslStatusX - pillW / 2.0, y: pillY, w: pillW, h: pillH, r: 11, fill: mslPass ? cEmeraldSoft : cRedSoft)
+        drawText(ctx, mslPass ? "PASS(\(mslAtt))" : "FAIL(\(mslAtt))", x: mslStatusX, y: midY + 4, size: 11.2, color: mslPass ? cEmerald : cRed, bold: true, mono: true, align: .center)
+
+        curY += rowH
+        if idx < rows.count - 1 {
+            let nextSub = rows[idx + 1]["subset"] as! String
+            if nextSub == subset {
+                drawLine(ctx, x1: cardX + 20, y1: curY, x2: cardX + cardW - 20, y2: curY, color: RGB(0xF1F5F9), width: 1.0)
+            }
+        }
+    }
+
+    // Bottom totals strip inside card
+    let stripY = cardY + cardH - 76
+    fillRoundedRect(ctx, x: cardX + 20, y: stripY, w: cardW - 40, h: 60, r: 10, fill: cCobaltSoft)
+    drawText(ctx, data["summary_line_1"] as! String, x: cardX + 34, y: stripY + 24, size: 11.8, color: cCobalt, bold: true, mono: true)
+    drawText(ctx, data["summary_line_2"] as! String, x: cardX + 34, y: stripY + 46, size: 11.4, color: cInk, mono: true)
+
+    drawFooter(
+        ctx,
+        commitsLine: data["commits_footer"] as! String,
+        thermalLine: data["thermal_disclosure"] as! String,
+        extraLine: data["extra_footer"] as! String,
+        wrapExtra: true
     )
     try savePNG(ctx, to: outPath)
 }
@@ -613,8 +811,10 @@ guard let root = try JSONSerialization.jsonObject(with: stdinData) as? [String: 
 let figA = root["fig_a"] as! [String: Any]
 let figB = root["fig_b"] as! [String: Any]
 let figC = root["fig_c"] as! [String: Any]
+let figD = root["fig_d"] as! [String: Any]
 
 try renderFigA(figA["data"] as! [String: Any], outPath: figA["out"] as! String)
 try renderFigB(figB["data"] as! [String: Any], outPath: figB["out"] as! String)
 try renderFigC(figC["data"] as! [String: Any], outPath: figC["out"] as! String)
-print("Rendered 3 PNG figures at 1080x1350.")
+try renderFigD(figD["data"] as! [String: Any], outPath: figD["out"] as! String)
+print("Rendered 4 PNG figures at 1080x1350.")
